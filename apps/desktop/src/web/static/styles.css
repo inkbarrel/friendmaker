@@ -1842,7 +1842,17 @@ input[type="range"] {
 
 @media (max-width: 1020px) {
   .app-shell {
-    min-width: 980px;
+    min-width: 0;
+  }
+
+  .workflow-guide {
+    gap: 8px;
+    padding-block: 9px;
+  }
+
+  .workflow-progress li {
+    padding-inline: 6px;
+    font-size: 10px;
   }
 
   .workspace-status,
@@ -1852,6 +1862,612 @@ input[type="range"] {
 
   .controller-button-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.workflow-guide {
+  display: grid;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--divider);
+  background: linear-gradient(112deg, #fffdf5 0%, #f8efd9 100%);
+}
+
+.workflow-heading,
+.workflow-current-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+
+.workflow-eyebrow {
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.workflow-heading h2,
+.workflow-step-copy h3 {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.workflow-heading > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.workflow-progress {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-progress li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: rgba(255, 253, 245, 0.8);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.workflow-progress li > span {
+  color: var(--accent-muted);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.workflow-progress li.is-active {
+  border-color: var(--primary);
+  background: #ebf5e9;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.workflow-progress li.is-complete > span {
+  color: var(--primary);
+}
+
+.workflow-current-step {
+  justify-content: flex-start;
+  min-height: 51px;
+  padding: 9px 11px;
+  border: 1px solid rgba(46, 123, 78, 0.18);
+  border-radius: 10px;
+  background: rgba(255, 253, 245, 0.72);
+}
+
+.workflow-step-number {
+  display: grid;
+  width: 31px;
+  height: 31px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.workflow-step-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.workflow-step-copy h3 {
+  font-size: 13px;
+}
+
+.workflow-step-copy p {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.workflow-current-step .primary {
+  flex: 0 0 auto;
+}
+
+.character-builder {
+  overflow: hidden;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.character-builder > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 56px;
+  padding: 9px 11px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.character-builder > summary::-webkit-details-marker {
+  display: none;
+}
+
+.character-builder > summary::after {
+  color: var(--text-muted);
+  content: "+";
+  font-size: 19px;
+}
+
+.character-builder[open] > summary::after {
+  content: "−";
+}
+
+.character-builder > summary > span:first-child {
+  display: grid;
+  gap: 2px;
+}
+
+.character-builder > summary small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.character-builder-badge {
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: #f5e5b0;
+  color: #654a24;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.character-builder-note {
+  margin: 0 10px 8px;
+  font-size: 10px;
+}
+
+.character-builder-layout {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  padding: 0 9px 10px;
+}
+
+.character-preview {
+  display: grid;
+  width: 100px;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  background: linear-gradient(145deg, #f1e8d1, #fffdf5);
+}
+
+.character-preview svg {
+  width: 90px;
+  max-width: 100%;
+}
+
+.character-options {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.character-options fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.character-options legend,
+.character-color-field > span {
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.character-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.character-choice {
+  min-height: 28px;
+  padding: 3px 7px;
+  border: 1px solid var(--divider);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.character-choice.active {
+  border-color: var(--primary);
+  background: #e8f1e4;
+  color: var(--primary);
+}
+
+.character-color-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.character-color-field input {
+  width: 38px;
+  height: 26px;
+  padding: 1px;
+}
+
+@media (max-width: 1100px) {
+  .page[data-page="studio"].page-active {
+    display: flex;
+    height: auto;
+    min-height: 100%;
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .workspace-content {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .grid,
+  .firmware-grid,
+  .controller-grid,
+  .timing-lab-grid {
+    display: flex;
+    height: auto;
+    min-height: 0;
+    flex-direction: column;
+    gap: 10px;
+    overflow: visible;
+  }
+
+  .page[data-page="studio"] .grid {
+    width: 100%;
+    flex: 1 0 auto;
+  }
+
+  .grid > .panel,
+  .firmware-grid > .panel,
+  .controller-grid > .panel {
+    width: 100%;
+    min-height: 0;
+    max-height: none;
+    flex: 0 0 auto;
+    grid-column: auto;
+    grid-row: auto;
+    overflow: visible;
+  }
+
+  .layout-splitter,
+  .studio-splitter-left,
+  .studio-splitter-right,
+  .studio-splitter-row {
+    display: none !important;
+  }
+
+  .preview-column {
+    grid-column: auto;
+    grid-row: auto;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --titlebar-height: 48px;
+    --statusbar-height: 0px;
+  }
+
+  html,
+  body {
+    height: 100%;
+    min-height: 100%;
+    overflow: hidden;
+  }
+
+  .app-shell {
+    display: grid;
+    width: 100%;
+    height: 100dvh;
+    min-width: 0;
+    min-height: 0;
+    grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
+  }
+
+  .titlebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .titlebar-drag {
+    padding: 0 10px;
+  }
+
+  .titlebar-copy span,
+  .titlebar-status,
+  .window-controls,
+  .sidebar-head,
+  .sidebar-status,
+  .statusbar {
+    display: none;
+  }
+
+  .desktop-body {
+    position: relative;
+    display: block;
+    min-height: 0;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 10;
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: 8px;
+    display: block;
+    height: 58px;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--divider);
+    border-radius: 16px;
+    background: rgba(255, 253, 245, 0.98);
+    box-shadow: 0 6px 22px rgba(62, 47, 34, 0.15);
+  }
+
+  .page-nav {
+    display: grid;
+    height: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px;
+    overflow: hidden;
+  }
+
+  .page-tab {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 1px;
+    padding: 3px 2px;
+  }
+
+  .page-tab-icon {
+    width: 19px;
+    height: 19px;
+  }
+
+  .page-tab-copy {
+    display: block;
+    max-width: 100%;
+    text-align: center;
+  }
+
+  .page-tab-title {
+    font-size: 10px;
+  }
+
+  .page-tab-meta {
+    display: none;
+  }
+
+  .workspace {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .workspace-toolbar {
+    min-height: 52px;
+    height: auto;
+    gap: 6px;
+    padding: 7px 12px;
+  }
+
+  .workspace-kicker {
+    font-size: 9px;
+  }
+
+  .workspace-toolbar h1 {
+    font-size: 15px;
+  }
+
+  .workspace-status {
+    max-width: 46%;
+    font-size: 10px;
+    white-space: normal;
+  }
+
+  .workspace-content {
+    height: 100%;
+    min-height: 0;
+    padding-bottom: 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .workflow-guide {
+    gap: 9px;
+    padding: 12px 11px;
+  }
+
+  .workflow-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .workflow-heading h2 {
+    font-size: 14px;
+  }
+
+  .workflow-heading > p {
+    font-size: 11px;
+  }
+
+  .workflow-progress {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .workflow-progress li {
+    justify-content: center;
+    min-height: 43px;
+    flex-direction: column;
+    gap: 1px;
+    padding: 3px 1px;
+    text-align: center;
+    font-size: 9px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .workflow-progress li > span {
+    font-size: 9px;
+  }
+
+  .workflow-current-step {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 9px;
+  }
+
+  .workflow-step-copy {
+    flex-basis: calc(100% - 43px);
+  }
+
+  .workflow-step-copy h3 {
+    font-size: 12px;
+  }
+
+  .workflow-step-copy p {
+    font-size: 10px;
+  }
+
+  .workflow-current-step .primary {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .grid,
+  .firmware-grid,
+  .controller-grid,
+  .timing-lab-grid {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .panel {
+    gap: 10px;
+    padding: 11px;
+    border-radius: 12px;
+  }
+
+  .panel-head h2 {
+    font-size: 15px;
+  }
+
+  .panel-head p,
+  .hint,
+  .status-detail {
+    font-size: 11px;
+  }
+
+  .field-grid,
+  .field-grid.two-column,
+  .studio-settings-grid,
+  .execution-grid,
+  .timing-flow-grid,
+  .timing-symptom-grid,
+  .controller-health-grid,
+  .timing-control-grid,
+  .timing-benchmark-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .action-row,
+  .action-row.slim {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .action-row > button,
+  .action-row > a {
+    min-height: 42px;
+  }
+
+  .controller-button-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .controller-button-grid .wide {
+    grid-column: span 2;
+  }
+
+  .dpad-grid {
+    width: min(100%, 230px);
+  }
+
+  .character-builder-layout {
+    grid-template-columns: 82px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+  }
+
+  .character-preview {
+    width: 82px;
+  }
+
+  .character-options {
+    gap: 10px;
+  }
+
+  .character-choice {
+    min-height: 34px;
+    font-size: 11px;
+  }
+
+  .preview-frame {
+    width: min(100%, 420px);
+    margin-inline: auto;
+  }
+
+  .preview-canvas {
+    max-width: 420px;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
   }
 }
 

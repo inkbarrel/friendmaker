@@ -8,6 +8,8 @@ import {
   rememberStudioColorCount,
   syncStudioColorCountState,
 } from "./studioColorCountState.js";
+import { deriveWorkflowState } from "./guidedWorkflow.js";
+import { renderCharacterPreview } from "./characterComposer.js";
 
 document.documentElement.dataset.platform = window.friendMakerWindow?.platform ?? "browser";
 
@@ -36,6 +38,24 @@ const STUDIO_PREVIEW_COLUMN_MIN_PX = 300;
 const RECENTER_DIAGNOSTIC_INPUT_CONFIG_COMMAND = "CFG INPUT 65 45 1800";
 const RECENTER_DIAGNOSTIC_STICK_LEFT_COMMAND = "STICK -1 0 2000";
 const RECENTER_DIAGNOSTIC_STICK_UP_COMMAND = "STICK 0 -1 2000";
+const WORKFLOW_START_CONFIRMED_KEY = "friend-maker.workflow-start-confirmed.v1";
+const CHARACTER_PREFS_KEY = "friend-maker.character-prefs.v1";
+
+const workflowState = {
+  startConfirmed: sessionStorage.getItem(WORKFLOW_START_CONFIRMED_KEY) === "true",
+  face: "round",
+  hair: "fringe",
+  hairColor: "#574237",
+};
+
+try {
+  const savedCharacterPrefs = JSON.parse(localStorage.getItem(CHARACTER_PREFS_KEY) ?? "{}");
+  workflowState.face = savedCharacterPrefs.face ?? workflowState.face;
+  workflowState.hair = savedCharacterPrefs.hair ?? workflowState.hair;
+  workflowState.hairColor = savedCharacterPrefs.hairColor ?? workflowState.hairColor;
+} catch {
+  // Keep safe built-in character preview defaults if saved settings are malformed.
+}
 
 const PANEL_LAYOUTS = {
   studio: {
@@ -218,6 +238,8 @@ const state = {
       lineCount: 0,
       recoverySessionId: null,
     },
+    imageRevision: 0,
+    generatedImageRevision: -1,
   },
   firmware: {
     busy: false,
@@ -325,6 +347,15 @@ const els = {
   statusbarController: document.getElementById("statusbar-controller"),
   statusbarExecution: document.getElementById("statusbar-execution"),
   pageTabs: [...document.querySelectorAll(".page-tab")],
+  workflowProgress: [...document.querySelectorAll("[data-workflow-progress]")],
+  workflowSummary: document.getElementById("workflow-summary"),
+  workflowStepNumber: document.getElementById("workflow-step-number"),
+  workflowStepTitle: document.getElementById("workflow-step-title"),
+  workflowStepDetail: document.getElementById("workflow-step-detail"),
+  workflowStepAction: document.getElementById("workflow-step-action"),
+  characterPreview: document.getElementById("character-preview"),
+  characterChoices: [...document.querySelectorAll("[data-character-face], [data-character-hair]")],
+  characterHairColor: document.getElementById("character-hair-color"),
   pages: [...document.querySelectorAll(".page")],
   resizableLayouts: [...document.querySelectorAll("[data-layout-id].resizable-layout")],
   layoutSplitters: [...document.querySelectorAll("[data-layout-splitter]")],
@@ -1237,6 +1268,26 @@ els.imageInput.addEventListener("change", async (event) => {
   }
 
   state.imageDataUrl = await readFileAsDataUrl(file);
+  state.studio.imageRevision += 1;
+  state.studio.generatedImageRevision = -1;
+  if (["idle", "completed"].includes(state.studio.execution.status)) {
+    state.commands = [];
+    state.studio.resumePlan = null;
+    state.studio.execution = {
+      ...state.studio.execution,
+      id: null,
+      status: "idle",
+      statusSince: null,
+      totalCommands: 0,
+      completedCommands: 0,
+      currentCommand: null,
+      startedAt: null,
+      finishedAt: null,
+      error: null,
+      lineCount: 0,
+      recoverySessionId: null,
+    };
+  }
   state.imageSourceLabel = file.name;
   els.fileLabel.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB`;
   appendLog(els.studioLogOutput, `已载入图片：${file.name}`);
@@ -1582,6 +1633,7 @@ async function requestStudioGeneration() {
 
 function applyGeneratedStudioPayload(payload) {
   state.commands = payload.commands;
+  state.studio.generatedImageRevision = state.studio.imageRevision;
   state.studio.resumePlan = payload.resumePlan ?? null;
   state.studio.usedColorIndexes = Array.isArray(payload.stats.usedColorIndexes)
     ? payload.stats.usedColorIndexes
@@ -3498,7 +3550,146 @@ function renderStudioConnectionStatus() {
   els.studioConnectionTitle.textContent = title;
   els.studioConnectionDetail.textContent = detail;
   syncDesktopShellUi();
+  syncGuidedWorkflow();
 }
+
+function persistCharacterPreferences() {
+  localStorage.setItem(CHARACTER_PREFS_KEY, JSON.stringify({
+    face: workflowState.face,
+    hair: workflowState.hair,
+    hairColor: workflowState.hairColor,
+  }));
+}
+
+function syncCharacterComposer() {
+  els.characterPreview.innerHTML = renderCharacterPreview(
+    workflowState.face,
+    workflowState.hair,
+    workflowState.hairColor,
+  );
+  els.characterChoices.forEach((button) => {
+    const active = button.hasAttribute("data-character-face")
+      ? button.dataset.characterFace === workflowState.face
+      : button.dataset.characterHair === workflowState.hair;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  els.characterHairColor.value = workflowState.hairColor;
+}
+
+function syncGuidedWorkflow() {
+  const workflow = deriveWorkflowState({
+    ready: state.controller.status.readyValue === true,
+    startConfirmed: workflowState.startConfirmed,
+    imageLoaded: Boolean(state.imageDataUrl),
+    planReady:
+      state.commands.length > 0 &&
+      state.studio.generatedImageRevision === state.studio.imageRevision,
+    executionStatus: state.studio.execution.status,
+  });
+  const number = String(workflow.activeIndex + 1).padStart(2, "0");
+  const copy = {
+    connect: {
+      title: "先确认手柄连接",
+      detail: "用 USB 将 ESP32 接到电脑，并让它连接到 Switch。打开手柄测试页，确认状态为“已就绪”后再继续。",
+      action: "打开手柄测试",
+      target: "connect",
+      summary: "第 1 步：连接开发板和 Switch 手柄。",
+    },
+    position: {
+      title: "核对游戏里的绘图起点",
+      detail: "固件没有在开始时将摇杆推到角落的自动校准。摇杆上电归中，脚本按画布中心定位；请先进入空白画布并确认光标在你想要的起点。",
+      action: "我已检查起点，继续",
+      target: "confirm-position",
+      summary: "第 2 步：检查游戏画布和绘图起点。",
+    },
+    image: {
+      title: "导入要绘制的图片",
+      detail: "选择 PNG、JPG、WebP 或 SVG。彩色任务建议先从结构简单的图片开始。也可以使用下方的脸型与发型实验预览。",
+      action: "选择图片",
+      target: "image",
+      summary: "第 3 步：导入图像并调整画布设置。",
+    },
+    preview: {
+      title: "生成预览并检查画面",
+      detail: "先预览像素尺寸、笔刷、颜色和绘制范围。确认 Switch 上仍处在预期画布后再开始发送。",
+      action: "生成预览",
+      target: "preview",
+      summary: "第 4 步：检查图片预览与绘图参数。",
+    },
+    draw: {
+      title: state.studio.execution.status === "completed" ? "绘制已完成" : "检查后开始绘制",
+      detail: state.studio.execution.status === "completed"
+        ? "任务已经执行完毕。你可以回到脚本生成继续修改图片，或再次开始。"
+        : `预览已就绪，当前绘图将发送到 ${state.selectedPortPath || "已选串口"}。开始后不要操作手柄或触碰画面。`,
+      action: state.studio.execution.status === "completed" ? "重新生成绘图" : "开始绘制",
+      target: "draw",
+      summary: state.studio.execution.status === "completed"
+        ? "绘制已完成。"
+        : "最后一步：确认预览后开始执行。",
+    },
+  }[workflow.activeStep];
+
+  els.workflowSummary.textContent = copy.summary;
+  els.workflowStepNumber.textContent = number;
+  els.workflowStepTitle.textContent = copy.title;
+  els.workflowStepDetail.textContent = copy.detail;
+  els.workflowStepAction.textContent = copy.action;
+  els.workflowStepAction.dataset.workflowAction = copy.target;
+  els.workflowStepAction.disabled = state.studio.busy || state.controller.busy || state.serialSession.busy;
+
+  els.workflowProgress.forEach((item, index) => {
+    const step = workflow.steps[index];
+    item.classList.toggle("is-complete", step.complete);
+    item.classList.toggle("is-active", step.active);
+    item.setAttribute("aria-current", step.active ? "step" : "false");
+  });
+}
+
+els.workflowStepAction.addEventListener("click", () => {
+  switch (els.workflowStepAction.dataset.workflowAction) {
+    case "connect":
+      switchPage("controller");
+      break;
+    case "confirm-position":
+      workflowState.startConfirmed = true;
+      sessionStorage.setItem(WORKFLOW_START_CONFIRMED_KEY, "true");
+      syncGuidedWorkflow();
+      break;
+    case "image":
+      els.imageInput.click();
+      break;
+    case "preview":
+      els.generateButton.click();
+      break;
+    case "draw":
+      els.quickStartButton.click();
+      break;
+    default:
+      break;
+  }
+});
+
+els.characterChoices.forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.dataset.characterFace) {
+      workflowState.face = button.dataset.characterFace;
+    }
+    if (button.dataset.characterHair) {
+      workflowState.hair = button.dataset.characterHair;
+    }
+    persistCharacterPreferences();
+    syncCharacterComposer();
+  });
+});
+
+els.characterHairColor.addEventListener("input", () => {
+  workflowState.hairColor = els.characterHairColor.value;
+  persistCharacterPreferences();
+  syncCharacterComposer();
+});
+
+syncCharacterComposer();
 
 function renderStudioExecutionStatus() {
   const execution = state.studio.execution;
@@ -3529,6 +3720,7 @@ function renderStudioExecutionStatus() {
       break;
   }
   syncDesktopShellUi();
+  syncGuidedWorkflow();
 }
 
 function renderOfficialPalettePreview() {
@@ -3763,6 +3955,7 @@ function syncStudioUi() {
     !hasImage ||
     !hasPort ||
     !controllerReady ||
+    !workflowState.startConfirmed ||
     unsupportedSelectedBrush;
   els.executeButton.disabled =
     state.studio.busy ||
@@ -3770,6 +3963,7 @@ function syncStudioUi() {
     state.commands.length === 0 ||
     !hasPort ||
     !controllerReady ||
+    !workflowState.startConfirmed ||
     unsupportedGeneratedBrush;
   els.generateButton.disabled =
     state.studio.busy || executionActive || unsupportedSelectedBrush;

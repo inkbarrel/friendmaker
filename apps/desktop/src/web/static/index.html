@@ -122,6 +122,30 @@
 
           <div class="workspace-content">
       <section class="page page-active" data-page="studio">
+        <section class="workflow-guide" aria-labelledby="workflow-title">
+          <div class="workflow-heading">
+            <div>
+              <span class="workflow-eyebrow">DRAWING WORKFLOW</span>
+              <h2 id="workflow-title">从连接到落笔，一步一步来</h2>
+            </div>
+            <p id="workflow-summary" aria-live="polite">先连接开发板，再按步骤检查绘图起点与预览。</p>
+          </div>
+          <ol id="workflow-progress" class="workflow-progress" aria-label="绘图步骤">
+            <li data-workflow-progress="connect"><span>01</span>连接手柄</li>
+            <li data-workflow-progress="position"><span>02</span>确认起点</li>
+            <li data-workflow-progress="image"><span>03</span>选择图片</li>
+            <li data-workflow-progress="preview"><span>04</span>检查预览</li>
+            <li data-workflow-progress="draw"><span>05</span>开始绘制</li>
+          </ol>
+          <div class="workflow-current-step">
+            <span id="workflow-step-number" class="workflow-step-number">01</span>
+            <div class="workflow-step-copy">
+              <h3 id="workflow-step-title">先确认手柄连接</h3>
+              <p id="workflow-step-detail">用 USB 将 ESP32 接到电脑，并让它连接到 Switch 2。点击下方按钮检查当前连接状态。</p>
+            </div>
+            <button id="workflow-step-action" class="primary" type="button" data-workflow-action="connect">打开手柄测试</button>
+          </div>
+        </section>
         <main class="grid resizable-layout" data-layout-id="studio">
           <section class="panel panel-form">
             <div class="panel-head">
@@ -134,6 +158,37 @@
               <span class="file-title">导入图片</span>
               <span class="file-meta" id="file-label">支持 PNG / JPG / WEBP / SVG</span>
             </label>
+
+            <details class="character-builder">
+              <summary>
+                <span><strong>捏预制角色 · 实验入口</strong><small>预览脸型、发型和发色</small></span>
+                <span class="character-builder-badge">后续功能</span>
+              </summary>
+              <p class="hint character-builder-note">这是独立的界面原型，选项暂时只影响下方预览，不会进入绘图脚本。</p>
+              <div class="character-builder-layout">
+                <div id="character-preview" class="character-preview" aria-live="polite"></div>
+                <div class="character-options">
+                  <fieldset>
+                    <legend>脸型</legend>
+                    <div class="character-choice-row">
+                      <button class="character-choice active" type="button" data-character-face="round" aria-pressed="true">圆润</button>
+                      <button class="character-choice" type="button" data-character-face="oval" aria-pressed="false">鹅蛋</button>
+                      <button class="character-choice" type="button" data-character-face="angular" aria-pressed="false">方圆</button>
+                    </div>
+                  </fieldset>
+                  <fieldset>
+                    <legend>发型</legend>
+                    <div class="character-choice-row">
+                      <button class="character-choice active" type="button" data-character-hair="fringe" aria-pressed="true">齐刘海</button>
+                      <button class="character-choice" type="button" data-character-hair="side" aria-pressed="false">侧分</button>
+                      <button class="character-choice" type="button" data-character-hair="curls" aria-pressed="false">卷发</button>
+                      <button class="character-choice" type="button" data-character-hair="short" aria-pressed="false">短发</button>
+                    </div>
+                  </fieldset>
+                  <label class="character-color-field"><span>发色</span><input id="character-hair-color" type="color" value="#574237" /></label>
+                </div>
+              </div>
+            </details>
 
             <div id="studio-connection-card" class="studio-connection-card studio-connection-warning">
               <div class="studio-connection-copy">
