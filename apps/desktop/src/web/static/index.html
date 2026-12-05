@@ -1,1352 +1,1061 @@
-<!doctype html>
+<!DOCTYPE html>
+
 <html lang="zh-CN">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta
-      name="description"
-      content="朋友制作器（Friend Maker）是一个面向 Nintendo Switch《朋友收集：梦想生活》/ Tomodachi Life 的自动绘制工作台，支持 ESP32 固件刷写、手柄测试、输入时序调试，以及图片到绘制脚本的闭环执行。"
-    />
-    <meta
-      name="keywords"
-      content="Friend Maker, 朋友制作器, Tomodachi Life, 朋友收集梦想生活, Nintendo Switch auto draw, ESP32 Pro Controller emulator, pixel art drawing automation"
-    />
-    <title>朋友制作器 / Friend Maker | Tomodachi Life 自动绘制工具</title>
-    <script>
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="朋友制作器（Friend Maker）是一个面向 Nintendo Switch《朋友收集：梦想生活》/ Tomodachi Life 的自动绘制工作台，支持 ESP32 固件刷写、手柄测试、输入时序调试，以及图片到绘制脚本的闭环执行。" name="description"/>
+<meta content="Friend Maker, 朋友制作器, Tomodachi Life, 朋友收集梦想生活, Nintendo Switch auto draw, ESP32 Pro Controller emulator, pixel art drawing automation" name="keywords"/>
+<title>朋友制作器 / Friend Maker | Tomodachi Life 自动绘制工具</title>
+<script>
       document.documentElement.dataset.platform = window.friendMakerWindow?.platform ?? "browser";
     </script>
-    <link rel="stylesheet" href="/styles.css" />
-  </head>
-  <body>
-    <div class="app-shell">
-      <header class="titlebar" aria-label="应用标题栏">
-        <div class="titlebar-drag">
-          <img class="app-mark" src="/app-icon.png" alt="" aria-hidden="true" />
-          <div class="titlebar-copy">
-            <strong>Friend Maker</strong>
-            <span id="title-page-label">脚本生成</span>
-          </div>
-          <span id="title-port-status" class="titlebar-status">串口未选择</span>
-          <label class="language-switch" aria-label="Language">
-            <select id="language-select" data-language-select>
-              <option value="en">English</option>
-              <option value="zh-CN">简体中文</option>
-            </select>
-          </label>
-        </div>
-        <div class="window-controls" aria-label="窗口控制">
-          <button id="window-minimize-button" class="window-control" type="button" title="最小化" aria-label="最小化">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10" /></svg>
-          </button>
-          <button id="window-maximize-button" class="window-control" type="button" title="最大化/还原" aria-label="最大化或还原">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6h8v8H6z" /></svg>
-          </button>
-          <button id="window-close-button" class="window-control window-control-close" type="button" title="关闭" aria-label="关闭">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
-          </button>
-        </div>
-      </header>
+<link href="/styles.css" rel="stylesheet"/>
+<link href="/flowGraph.css" rel="stylesheet"/></head>
+<body>
+<div class="app-shell flow-workbench-app">
+<header aria-label="应用标题栏" class="titlebar">
+<div class="titlebar-drag">
+<img alt="" aria-hidden="true" class="app-mark" src="/app-icon.png"/>
+<div class="titlebar-copy">
+<strong>Friend Maker</strong>
+<span id="title-page-label">脚本生成</span>
+</div>
+<span class="titlebar-status" id="title-port-status">串口未选择</span>
+<label aria-label="Language" class="language-switch">
+<select data-language-select="" id="language-select">
+<option value="en">English</option>
+<option value="zh-CN">简体中文</option>
+</select>
+</label>
+</div>
+<div aria-label="窗口控制" class="window-controls">
+<button aria-label="最小化" class="window-control" id="window-minimize-button" title="最小化" type="button">
+<svg aria-hidden="true" viewbox="0 0 20 20"><path d="M5 10h10"></path></svg>
+</button>
+<button aria-label="最大化或还原" class="window-control" id="window-maximize-button" title="最大化/还原" type="button">
+<svg aria-hidden="true" viewbox="0 0 20 20"><path d="M6 6h8v8H6z"></path></svg>
+</button>
+<button aria-label="关闭" class="window-control window-control-close" id="window-close-button" title="关闭" type="button">
+<svg aria-hidden="true" viewbox="0 0 20 20"><path d="m6 6 8 8M14 6l-8 8"></path></svg>
+</button>
+</div>
+</header>
+<div class="desktop-body">
+<aside aria-hidden="true" aria-label="功能导航" class="sidebar legacy-navigation" hidden="">
+<div class="sidebar-head">
+<span class="sidebar-kicker">Workspace</span>
+<strong>自动绘制工作台</strong>
+</div>
+<nav aria-label="功能导航" class="page-nav">
+<button class="page-tab active" data-page-target="studio" type="button">
+<svg aria-hidden="true" class="page-tab-icon" viewbox="0 0 24 24">
+<path d="M4 16.5V20h3.5L18 9.5 14.5 6 4 16.5Z"></path>
+<path d="m13.5 7 3.5 3.5"></path>
+</svg>
+<span class="page-tab-copy">
+<span class="page-tab-title">脚本生成</span>
+<small class="page-tab-meta">导图、预览、执行</small>
+</span>
+</button>
+<button class="page-tab" data-page-target="firmware" type="button">
+<svg aria-hidden="true" class="page-tab-icon" viewbox="0 0 24 24">
+<path d="M8 3v4M16 3v4M8 17v4M16 17v4M3 8h4M17 8h4M3 16h4M17 16h4"></path>
+<path d="M7 7h10v10H7z"></path>
+<path d="M10 10h4v4h-4z"></path>
+</svg>
+<span class="page-tab-copy">
+<span class="page-tab-title">刷入固件</span>
+<small class="page-tab-meta">编译、烧录、排错</small>
+</span>
+</button>
+<button class="page-tab" data-page-target="controller" type="button">
+<svg aria-hidden="true" class="page-tab-icon" viewbox="0 0 24 24">
+<path d="M7 15h.01M9.5 12.5h.01M14.5 12.5h.01M17 15h.01"></path>
+<path d="M7 10h10a4 4 0 0 1 3.7 5.5l-.7 1.7a2.2 2.2 0 0 1-3.6.7L14.5 16h-5l-1.9 1.9a2.2 2.2 0 0 1-3.6-.7l-.7-1.7A4 4 0 0 1 7 10Z"></path>
+</svg>
+<span class="page-tab-copy">
+<span class="page-tab-title">手柄测试</span>
+<small class="page-tab-meta">连接、状态、单步动作</small>
+</span>
+</button>
+<button class="page-tab" data-page-target="timing" type="button">
+<svg aria-hidden="true" class="page-tab-icon" viewbox="0 0 24 24">
+<path d="M12 8v5l3 2"></path>
+<path d="M7 3h10"></path>
+<path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"></path>
+</svg>
+<span class="page-tab-copy">
+<span class="page-tab-title">调试测速</span>
+<small class="page-tab-meta">Timing、试按、长测</small>
+</span>
+</button>
+</nav>
+<div aria-label="硬件状态" class="sidebar-status">
+<div class="sidebar-status-row">
+<span aria-hidden="true" class="status-dot status-dot-warning" id="sidebar-port-dot"></span>
+<span id="sidebar-port-status">串口未选择</span>
+</div>
+<div class="sidebar-status-row">
+<span aria-hidden="true" class="status-dot status-dot-warning" id="sidebar-controller-dot"></span>
+<span id="sidebar-controller-status">手柄待连接</span>
+</div>
+</div>
+</aside>
+<section aria-label="工作区" class="workspace"><section aria-label="绘图工作流" class="workflow-shell" id="workflow-shell">
+<header class="workflow-shell-header">
+<div class="workflow-shell-title"><span class="flow-eyebrow">FRIEND MAKER STUDIO</span><strong id="workflow-title-label">绘图工作流</strong><span aria-live="polite" class="workflow-next-hint" id="workflow-next-hint">随时导入图片，准备好后连接手柄。</span></div>
+<button aria-controls="workflow-graph-canvas" aria-expanded="true" class="ghost" id="workflow-toggle-compact-button" type="button">收起流程图</button>
+</header>
+<div class="workflow-graph-canvas" id="workflow-graph-canvas"></div>
+</section>
+<header class="workspace-toolbar">
+<div>
+<p class="workspace-kicker">Nintendo Switch / ESP32</p>
+<h1 id="workspace-title">脚本生成</h1>
+</div>
+<p class="workspace-status" id="workspace-status">导入图片，检查预览，然后开始绘制。</p>
+</header>
+<div class="workspace-content">
+<section class="page page-active" data-page="studio-design">
 
-      <div class="desktop-body">
-        <aside class="sidebar" aria-label="功能导航">
-          <div class="sidebar-head">
-            <span class="sidebar-kicker">Workspace</span>
-            <strong>自动绘制工作台</strong>
-          </div>
+<main class="design-workbench"><div class="preview-column design-preview-column">
+<section class="panel panel-preview">
+<div class="panel-head">
+<h2>预览</h2>
+<p>像素预览、模板裁剪和统计。</p>
+</div>
+<div class="preview-tools">
+<label class="checkbox-card" for="auto-remove-background-checkbox">
+<input id="auto-remove-background-checkbox" type="checkbox"/>
+<span class="checkbox-copy">
+<strong>自动扣背景</strong>
+<small>适合白底、浅灰底、棋盘格假透明图。真正带透明通道的 PNG 不需要开启。</small>
+</span>
+</label>
+<label class="preview-select-card">
+<span>辅助线</span>
+<select id="preview-guide-select">
+<option selected="" value="none">关闭</option>
+<option value="quad">2*2</option>
+<option value="quarter">4*4</option>
+<option value="eighth">16*16</option>
+</select>
+<small>只用于预览里辅助对齐，不影响最终生成。</small>
+</label>
+</div>
+<div class="preview-frame" id="preview-frame">
+<div class="preview-canvas" data-guide="none" id="preview-canvas">
+<img alt="生成预览" id="preview-image"/>
+<img alt="" aria-hidden="true" id="preview-template-overlay"/>
+<div aria-hidden="true" class="preview-guide"></div>
+<div class="empty-state" id="preview-empty">生成后这里会显示像素预览。</div>
+</div>
+</div>
+<div class="preview-meta-strip">
+<div class="preview-meta-card">
+<span>画布范围</span>
+<strong id="stat-canvas-size">256x256</strong>
+<small id="stat-canvas-range">x: 0-255 · y: 0-255</small>
+</div>
+<div class="preview-meta-card">
+<span>图片尺寸</span>
+<strong id="stat-image-size">-</strong>
+<small id="stat-image-scale">-</small>
+</div>
+<div class="preview-meta-card">
+<span>图片位置</span>
+<strong id="stat-image-origin">-</strong>
+<small id="stat-image-range">-</small>
+</div>
+</div>
+<div class="stat-strip">
+<div class="stat-card">
+<span>颜色</span>
+<strong id="stat-colors">-</strong>
+</div>
+<div class="stat-card">
+<span>像素</span>
+<strong id="stat-pixels">-</strong>
+</div>
+<div class="stat-card">
+<span>命令数</span>
+<strong id="stat-commands">-</strong>
+</div>
+<div class="stat-card">
+<span>预计耗时</span>
+<strong id="stat-runtime">-</strong>
+</div>
+</div>
+</section>
+<details class="panel panel-official-palette hidden" id="official-palette-panel"><summary>当前预览用色</summary>
+<div class="panel-head">
 
-          <nav class="page-nav" aria-label="功能导航">
-            <button class="page-tab active" data-page-target="studio" type="button">
-              <svg class="page-tab-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 16.5V20h3.5L18 9.5 14.5 6 4 16.5Z" />
-                <path d="m13.5 7 3.5 3.5" />
-              </svg>
-              <span class="page-tab-copy">
-                <span class="page-tab-title">脚本生成</span>
-                <small class="page-tab-meta">导图、预览、执行</small>
-              </span>
-            </button>
-            <button class="page-tab" data-page-target="firmware" type="button">
-              <svg class="page-tab-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M8 3v4M16 3v4M8 17v4M16 17v4M3 8h4M17 8h4M3 16h4M17 16h4" />
-                <path d="M7 7h10v10H7z" />
-                <path d="M10 10h4v4h-4z" />
-              </svg>
-              <span class="page-tab-copy">
-                <span class="page-tab-title">刷入固件</span>
-                <small class="page-tab-meta">编译、烧录、排错</small>
-              </span>
-            </button>
-            <button class="page-tab" data-page-target="controller" type="button">
-              <svg class="page-tab-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7 15h.01M9.5 12.5h.01M14.5 12.5h.01M17 15h.01" />
-                <path d="M7 10h10a4 4 0 0 1 3.7 5.5l-.7 1.7a2.2 2.2 0 0 1-3.6.7L14.5 16h-5l-1.9 1.9a2.2 2.2 0 0 1-3.6-.7l-.7-1.7A4 4 0 0 1 7 10Z" />
-              </svg>
-              <span class="page-tab-copy">
-                <span class="page-tab-title">手柄测试</span>
-                <small class="page-tab-meta">连接、状态、单步动作</small>
-              </span>
-            </button>
-            <button class="page-tab" data-page-target="timing" type="button">
-              <svg class="page-tab-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 8v5l3 2" />
-                <path d="M7 3h10" />
-                <path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z" />
-              </svg>
-              <span class="page-tab-copy">
-                <span class="page-tab-title">调试测速</span>
-                <small class="page-tab-meta">Timing、试按、长测</small>
-              </span>
-            </button>
-          </nav>
-
-          <div class="sidebar-status" aria-label="硬件状态">
-            <div class="sidebar-status-row">
-              <span id="sidebar-port-dot" class="status-dot status-dot-warning" aria-hidden="true"></span>
-              <span id="sidebar-port-status">串口未选择</span>
-            </div>
-            <div class="sidebar-status-row">
-              <span id="sidebar-controller-dot" class="status-dot status-dot-warning" aria-hidden="true"></span>
-              <span id="sidebar-controller-status">手柄待连接</span>
-            </div>
-          </div>
-        </aside>
-
-        <section class="workspace" aria-label="工作区">
-          <header class="workspace-toolbar">
-            <div>
-              <p class="workspace-kicker">Nintendo Switch / ESP32</p>
-              <h1 id="workspace-title">脚本生成</h1>
-            </div>
-            <p id="workspace-status" class="workspace-status">导入图片，检查预览，然后开始绘制。</p>
-          </header>
-
-          <div class="workspace-content">
-      <section class="page page-active" data-page="studio">
-        <section class="workflow-guide" aria-labelledby="workflow-title">
-          <div class="workflow-heading">
-            <div>
-              <span class="workflow-eyebrow">DRAWING WORKFLOW</span>
-              <h2 id="workflow-title">从连接到落笔，一步一步来</h2>
-            </div>
-            <p id="workflow-summary" aria-live="polite">先连接开发板，再按步骤检查绘图起点与预览。</p>
-          </div>
-          <ol id="workflow-progress" class="workflow-progress" aria-label="绘图步骤">
-            <li data-workflow-progress="connect"><span>01</span>连接手柄</li>
-            <li data-workflow-progress="position"><span>02</span>确认起点</li>
-            <li data-workflow-progress="image"><span>03</span>选择图片</li>
-            <li data-workflow-progress="preview"><span>04</span>检查预览</li>
-            <li data-workflow-progress="draw"><span>05</span>开始绘制</li>
-          </ol>
-          <div class="workflow-current-step">
-            <span id="workflow-step-number" class="workflow-step-number">01</span>
-            <div class="workflow-step-copy">
-              <h3 id="workflow-step-title">先确认手柄连接</h3>
-              <p id="workflow-step-detail">用 USB 将 ESP32 接到电脑，并让它连接到 Switch 2。点击下方按钮检查当前连接状态。</p>
-            </div>
-            <button id="workflow-step-action" class="primary" type="button" data-workflow-action="connect">打开手柄测试</button>
-          </div>
-        </section>
-        <main class="grid resizable-layout" data-layout-id="studio">
-          <section class="panel panel-form">
-            <div class="panel-head">
-              <h2>输入</h2>
-              <p>导入图片，设置颜色、模板和位置。</p>
-            </div>
-
-            <label class="file-drop" for="image-input">
-              <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
-              <span class="file-title">导入图片</span>
-              <span class="file-meta" id="file-label">支持 PNG / JPG / WEBP / SVG</span>
-            </label>
-
-            <details class="character-builder">
-              <summary>
-                <span><strong>捏预制角色 · 实验入口</strong><small>预览脸型、发型和发色</small></span>
-                <span class="character-builder-badge">后续功能</span>
-              </summary>
-              <p class="hint character-builder-note">这是独立的界面原型，选项暂时只影响下方预览，不会进入绘图脚本。</p>
-              <div class="character-builder-layout">
-                <div id="character-preview" class="character-preview" aria-live="polite"></div>
-                <div class="character-options">
-                  <fieldset>
-                    <legend>脸型</legend>
-                    <div class="character-choice-row">
-                      <button class="character-choice active" type="button" data-character-face="round" aria-pressed="true">圆润</button>
-                      <button class="character-choice" type="button" data-character-face="oval" aria-pressed="false">鹅蛋</button>
-                      <button class="character-choice" type="button" data-character-face="angular" aria-pressed="false">方圆</button>
-                    </div>
-                  </fieldset>
-                  <fieldset>
-                    <legend>发型</legend>
-                    <div class="character-choice-row">
-                      <button class="character-choice active" type="button" data-character-hair="fringe" aria-pressed="true">齐刘海</button>
-                      <button class="character-choice" type="button" data-character-hair="side" aria-pressed="false">侧分</button>
-                      <button class="character-choice" type="button" data-character-hair="curls" aria-pressed="false">卷发</button>
-                      <button class="character-choice" type="button" data-character-hair="short" aria-pressed="false">短发</button>
-                    </div>
-                  </fieldset>
-                  <label class="character-color-field"><span>发色</span><input id="character-hair-color" type="color" value="#574237" /></label>
-                </div>
-              </div>
-            </details>
-
-            <div id="studio-connection-card" class="studio-connection-card studio-connection-warning">
-              <div class="studio-connection-copy">
-                <span id="studio-connection-pill" class="status-pill">需要测试</span>
-                <strong id="studio-connection-title" class="status-title">需要先进行手柄测试</strong>
-                <p id="studio-connection-detail" class="status-detail">
-                  当前还没有确认开发板已经连上 Switch。开始绘制前，请先到“手柄测试”页完成连接。
-                </p>
-              </div>
-              <button id="studio-open-controller-button" class="ghost" type="button">前往手柄测试</button>
-            </div>
-
-            <div class="execution-box mono-note-box">
-              <div class="panel-head compact">
-                <h2>绘制模式</h2>
-                <p>256x256 坐标画布，从中心起步。正式绘制会自动切到所选像素画笔。</p>
-              </div>
-
-              <p class="hint" id="studio-mode-hint">
-                深色像素会绘制，浅色像素会保留为空白背景，不需要切换调色板。
-              </p>
-            </div>
-
-            <div class="field-grid studio-settings-grid">
-              <label>
-                <span>画布尺寸（固定）</span>
-                <select id="size-select">
-                  <option value="256" selected>256x256</option>
-                </select>
-              </label>
-
-              <div class="brush-picker-card">
-                <div class="panel-head compact">
-                  <h2>像素画笔</h2>
-                  <p>开始或恢复绘制时会自动进入笔刷页并切换预设。</p>
-                </div>
-
-                <div class="brush-picker-layout brush-picker-layout-single">
-                  <section class="brush-picker-family" aria-label="方块像素画笔">
-                    <div class="brush-picker-family-head">
-                      <strong>方块像素</strong>
-                      <small>当前开放</small>
-                    </div>
-                    <div class="brush-picker-grid">
-                      <button type="button" class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="1">
-                        <span class="brush-option-icon brush-option-icon-square" data-brush-visual-size="1" aria-hidden="true"></span>
-                        <span class="brush-option-label">1 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="3">
-                        <span class="brush-option-icon brush-option-icon-square" data-brush-visual-size="3" aria-hidden="true"></span>
-                        <span class="brush-option-label">3 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="7">
-                        <span class="brush-option-icon brush-option-icon-square" data-brush-visual-size="7" aria-hidden="true"></span>
-                        <span class="brush-option-label">7 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="13">
-                        <span class="brush-option-icon brush-option-icon-square" data-brush-visual-size="13" aria-hidden="true"></span>
-                        <span class="brush-option-label">13 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="19">
-                        <span class="brush-option-icon brush-option-icon-square" data-brush-visual-size="19" aria-hidden="true"></span>
-                        <span class="brush-option-label">19 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="27">
-                        <span class="brush-option-icon brush-option-icon-square" data-brush-visual-size="27" aria-hidden="true"></span>
-                        <span class="brush-option-label">27 像素</span>
-                      </button>
-                    </div>
-                  </section>
-
-                  <section class="brush-picker-family brush-picker-family-reserved" aria-label="圆形像素画笔（预留）">
-                    <div class="brush-picker-family-head">
-                      <strong>圆形像素</strong>
-                      <small>预留中，暂不可选</small>
-                    </div>
-                    <div class="brush-picker-grid">
-                      <button type="button" class="brush-option-button" disabled aria-disabled="true" tabindex="-1">
-                        <span class="brush-option-icon brush-option-icon-round" data-brush-visual-size="1" aria-hidden="true"></span>
-                        <span class="brush-option-label">1 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" disabled aria-disabled="true" tabindex="-1">
-                        <span class="brush-option-icon brush-option-icon-round" data-brush-visual-size="3" aria-hidden="true"></span>
-                        <span class="brush-option-label">3 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" disabled aria-disabled="true" tabindex="-1">
-                        <span class="brush-option-icon brush-option-icon-round" data-brush-visual-size="7" aria-hidden="true"></span>
-                        <span class="brush-option-label">7 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" disabled aria-disabled="true" tabindex="-1">
-                        <span class="brush-option-icon brush-option-icon-round" data-brush-visual-size="13" aria-hidden="true"></span>
-                        <span class="brush-option-label">13 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" disabled aria-disabled="true" tabindex="-1">
-                        <span class="brush-option-icon brush-option-icon-round" data-brush-visual-size="19" aria-hidden="true"></span>
-                        <span class="brush-option-label">19 像素</span>
-                      </button>
-                      <button type="button" class="brush-option-button" disabled aria-disabled="true" tabindex="-1">
-                        <span class="brush-option-icon brush-option-icon-round" data-brush-visual-size="27" aria-hidden="true"></span>
-                        <span class="brush-option-label">27 像素</span>
-                      </button>
-                    </div>
-                  </section>
-                </div>
-
-                <div class="hidden">
-                  <label>
-                    <span>画笔大小</span>
-                    <select id="brush-size-select">
-                      <option value="1">1</option>
-                      <option value="3" selected>3</option>
-                      <option value="7">7</option>
-                      <option value="13">13</option>
-                      <option value="19">19</option>
-                      <option value="27">27</option>
-                    </select>
-                  </label>
-
-                  <label>
-                    <span>笔刷形状</span>
-                    <select id="brush-shape-select">
-                      <option value="square" selected>方形笔刷</option>
-                      <option value="round">圆形笔刷</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <label>
-                <span>绘制模式</span>
-                <select id="color-mode-select">
-                  <option value="mono" selected>单色绘制</option>
-                  <option value="palette">自定义多色</option>
-                  <option value="official">官方色绘制</option>
-                </select>
-              </label>
-
-              <label>
-                <span>色阶数量</span>
-                <select id="color-count-select">
-                  <option value="8">8 色</option>
-                  <option value="9">9 色</option>
-                  <option value="16">16 色</option>
-                  <option value="18">18 色</option>
-                  <option value="24">24 色</option>
-                  <option value="32" selected>32 色</option>
-                  <option value="64">64 色</option>
-                  <option value="84">84 色</option>
-                  <option value="128">128 色</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="template-picker-card">
-              <div class="panel-head compact">
-                <h2>图纸模板</h2>
-                <p>模板外区域会被裁掉；不选则保持正方形画布。</p>
-              </div>
-
-              <div class="field-grid template-picker-grid">
-                <label>
-                  <span>模板分类</span>
-                  <select id="template-category-select">
-                    <option value="all" selected>全部模板</option>
-                  </select>
-                </label>
-
-                <label>
-                  <span>当前模板</span>
-                  <select id="template-select">
-                    <option value="none" selected>无模板（正方形）</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="template-preview-card">
-                <div class="template-preview-thumb">
-                  <img id="template-preview-image" alt="当前图纸模板预览" />
-                </div>
-                <div class="template-preview-copy">
-                  <strong id="template-preview-label">无模板（正方形）</strong>
-                  <small>裁剪会在生成预览和命令时生效。</small>
-                </div>
-              </div>
-            </div>
-
-            <label class="range-row">
-              <span id="threshold-label">单色阈值</span>
-              <input id="threshold-range" type="range" min="0" max="255" value="128" />
-              <strong id="threshold-value">128</strong>
-            </label>
-
-            <label class="range-row">
-              <span>导入缩放</span>
-              <input id="scale-range" type="range" min="25" max="200" step="1" value="100" />
-              <span class="range-number-group">
-                <input
-                  id="scale-input"
-                  class="range-number-input"
-                  type="number"
-                  min="25"
-                  max="200"
-                  step="1"
-                  value="100"
-                />
-                <span class="range-unit">%</span>
-              </span>
-            </label>
-
-            <label class="range-row">
-              <span>横向位置</span>
-              <input id="offset-x-range" type="range" min="-100" max="100" step="1" value="0" />
-              <span class="range-number-group">
-                <input
-                  id="offset-x-input"
-                  class="range-number-input"
-                  type="number"
-                  min="-100"
-                  max="100"
-                  step="1"
-                  value="0"
-                />
-                <span class="range-unit">%</span>
-              </span>
-            </label>
-
-            <label class="range-row">
-              <span>纵向位置</span>
-              <input id="offset-y-range" type="range" min="-100" max="100" step="1" value="0" />
-              <span class="range-number-group">
-                <input
-                  id="offset-y-input"
-                  class="range-number-input"
-                  type="number"
-                  min="-100"
-                  max="100"
-                  step="1"
-                  value="0"
-                />
-                <span class="range-unit">%</span>
-              </span>
-            </label>
-
-            <label class="checkbox-card recenter-card hidden" for="recenter-strategy-checkbox">
-              <input id="recenter-strategy-checkbox" type="checkbox" />
-              <span class="checkbox-copy">
-                <strong>回中优化（实验）</strong>
-                <small>只在预计更快时插入回中动作；默认关闭，适合真实设备对比测试。</small>
-              </span>
-            </label>
-
-            <div class="execution-box">
-              <div class="panel-head compact">
-                <h2>执行</h2>
-                <p>选择串口后发送脚本。开始前确认 Switch 停在默认画布。</p>
-              </div>
-
-              <div class="field-grid execution-grid">
-                <label>
-                  <span>串口设备</span>
-                  <select id="studio-port-select">
-                    <option value="">未检测到串口</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="action-row slim">
-                <button id="refresh-ports-button" class="ghost" type="button">刷新串口</button>
-              </div>
-
-              <p class="hint" id="execution-hint">请选择串口设备，连接手柄后即可直接开始绘制。</p>
-              <p class="hint">执行期间不要触碰手柄或页面。</p>
-            </div>
-
-            <div class="action-row">
-              <button id="quick-start-button" class="primary">一键开始绘制</button>
-              <button id="generate-button" class="ghost">仅生成命令</button>
-              <button id="execute-button" class="ghost" disabled>执行现有脚本</button>
-            </div>
-
-            <div class="action-row slim">
-              <button id="pause-execution-button" class="ghost" type="button" disabled>暂停绘制</button>
-              <button id="resume-execution-button" class="ghost" type="button" disabled>继续绘制</button>
-              <button id="stop-execution-button" class="ghost" type="button" disabled>中断并保存恢复点</button>
-            </div>
-
-            <p class="hint">暂停和中断会在当前命令完成后生效。</p>
-            <p class="hint" id="studio-execution-status">当前未开始绘制。</p>
-            <section id="execution-emergency-panel" class="execution-emergency hidden" aria-label="应急操作">
-              <p class="hint">
-                仅在中断长时间无响应时使用。
-              </p>
-              <button id="reset-execution-button" class="ghost danger" type="button" disabled>强制清除卡住状态</button>
-            </section>
-
-            <section class="recovery-panel" aria-label="恢复任务">
-              <div class="panel-head compact">
-                <h2>恢复任务</h2>
-                <p>恢复前先在 Switch 里保存，并重新进入绘画页。</p>
-              </div>
-              <p class="hint" id="recovery-empty-state">当前没有可恢复任务。</p>
-              <div id="recovery-session-list" class="recovery-session-list"></div>
-            </section>
-          </section>
-
-          <div
-            class="layout-splitter layout-splitter-vertical studio-splitter-left"
-            data-layout-splitter
-            data-layout-id="studio"
-            data-layout-axis="x"
-            data-layout-index="0"
-            role="separator"
-            tabindex="0"
-            aria-orientation="vertical"
-            aria-label="调整输入和预览宽度"
-          ></div>
-
-          <div class="preview-column">
-            <section class="panel panel-preview">
-              <div class="panel-head">
-                <h2>预览</h2>
-                <p>像素预览、模板裁剪和统计。</p>
-              </div>
-
-              <div class="preview-tools">
-                <label class="checkbox-card" for="auto-remove-background-checkbox">
-                  <input id="auto-remove-background-checkbox" type="checkbox" />
-                  <span class="checkbox-copy">
-                    <strong>自动扣背景</strong>
-                    <small>适合白底、浅灰底、棋盘格假透明图。真正带透明通道的 PNG 不需要开启。</small>
-                  </span>
-                </label>
-
-                <label class="preview-select-card">
-                  <span>辅助线</span>
-                  <select id="preview-guide-select">
-                    <option value="none" selected>关闭</option>
-                    <option value="quad">2*2</option>
-                    <option value="quarter">4*4</option>
-                    <option value="eighth">16*16</option>
-                  </select>
-                  <small>只用于预览里辅助对齐，不影响最终生成。</small>
-                </label>
-              </div>
-
-              <div id="preview-frame" class="preview-frame">
-                <div id="preview-canvas" class="preview-canvas" data-guide="none">
-                  <img id="preview-image" alt="生成预览" />
-                  <img id="preview-template-overlay" alt="" aria-hidden="true" />
-                  <div class="preview-guide" aria-hidden="true"></div>
-                  <div class="empty-state" id="preview-empty">生成后这里会显示像素预览。</div>
-                </div>
-              </div>
-
-              <div class="preview-meta-strip">
-                <div class="preview-meta-card">
-                  <span>画布范围</span>
-                  <strong id="stat-canvas-size">256x256</strong>
-                  <small id="stat-canvas-range">x: 0-255 · y: 0-255</small>
-                </div>
-                <div class="preview-meta-card">
-                  <span>图片尺寸</span>
-                  <strong id="stat-image-size">-</strong>
-                  <small id="stat-image-scale">-</small>
-                </div>
-                <div class="preview-meta-card">
-                  <span>图片位置</span>
-                  <strong id="stat-image-origin">-</strong>
-                  <small id="stat-image-range">-</small>
-                </div>
-              </div>
-
-              <div class="stat-strip">
-                <div class="stat-card">
-                  <span>颜色</span>
-                  <strong id="stat-colors">-</strong>
-                </div>
-                <div class="stat-card">
-                  <span>像素</span>
-                  <strong id="stat-pixels">-</strong>
-                </div>
-                <div class="stat-card">
-                  <span>命令数</span>
-                  <strong id="stat-commands">-</strong>
-                </div>
-                <div class="stat-card">
-                  <span>预计耗时</span>
-                  <strong id="stat-runtime">-</strong>
-                </div>
-              </div>
-            </section>
-
-            <section id="official-palette-panel" class="panel panel-official-palette hidden">
-              <div class="panel-head">
-                <h2>当前预览用色</h2>
-                <p id="official-palette-summary">
+<p id="official-palette-summary">
                   显示本次预览实际使用的颜色。
                 </p>
-              </div>
-
-              <div id="official-palette-grid" class="official-palette-grid"></div>
-            </section>
-          </div>
-
-          <div
-            class="layout-splitter layout-splitter-vertical studio-splitter-right"
-            data-layout-splitter
-            data-layout-id="studio"
-            data-layout-axis="x"
-            data-layout-index="1"
-            role="separator"
-            tabindex="0"
-            aria-orientation="vertical"
-            aria-label="调整预览和脚本宽度"
-          ></div>
-
-          <div
-            class="layout-splitter layout-splitter-horizontal studio-splitter-row"
-            data-layout-splitter
-            data-layout-id="studio"
-            data-layout-axis="y"
-            data-layout-index="0"
-            role="separator"
-            tabindex="0"
-            aria-orientation="horizontal"
-            aria-label="调整脚本和日志高度"
-          ></div>
-
-          <section class="panel panel-script">
-            <div class="panel-head">
-              <h2>脚本</h2>
-              <p>生成后可直接发送或导出。</p>
-            </div>
-
-            <textarea id="commands-output" class="code-block" spellcheck="false" placeholder="生成后会在这里显示命令脚本"></textarea>
-
-            <div class="action-row slim">
-              <button id="copy-button" class="ghost" disabled>复制脚本</button>
-              <button id="download-button" class="ghost" disabled>下载脚本</button>
-            </div>
-          </section>
-
-          <section class="panel panel-log">
-            <div class="panel-head">
-              <h2>执行日志</h2>
-              <p>串口返回和执行状态。</p>
-            </div>
-
-            <div class="action-row slim log-toolbar">
-              <button id="studio-copy-log-button" class="ghost" type="button">复制日志</button>
-              <button id="studio-clear-log-button" class="ghost" type="button">清空日志</button>
-            </div>
-
-            <pre id="log-output" class="log-output" data-empty-log="等待生成命令...">等待生成命令...</pre>
-          </section>
-        </main>
-      </section>
-
-      <section class="page" data-page="firmware">
-        <main class="firmware-grid resizable-layout" data-layout-id="firmware">
-          <section class="panel panel-firmware-actions">
-            <div class="panel-head">
-              <h2>刷入固件</h2>
-              <p>通过本机 PlatformIO 编译并刷入 ESP32。</p>
-            </div>
-
-            <div class="field-grid">
-              <label>
-                <span>固件版本</span>
-                <select id="firmware-model-select"></select>
-              </label>
-
-              <label>
-                <span>目标环境</span>
-                <select id="firmware-env-select"></select>
-              </label>
-
-              <label>
-                <span>串口设备</span>
-                <select id="firmware-port-select">
-                  <option value="">未检测到串口</option>
-                </select>
-              </label>
-            </div>
-
-            <p class="hint" id="firmware-platformio-hint">正在检测 PlatformIO...</p>
-            <p class="hint" id="firmware-env-hint">选择目标开发板后，这里会显示对应说明。</p>
-
-            <div class="mono-note-box firmware-web-flasher-card">
-              <div class="panel-head compact">
-                <h2>也可在线刷机</h2>
-                <p id="firmware-web-flasher-hint" class="hint">
+</div>
+<div class="official-palette-grid" id="official-palette-grid"></div>
+</details>
+</div><aside class="panel design-parameters"><details class="param-group" open=""><summary>01 · 图片与模板</summary><div class="param-group-body"><label class="file-drop" for="image-input">
+<input accept="image/png,image/jpeg,image/webp,image/svg+xml" id="image-input" type="file"/>
+<span class="file-title">导入图片</span>
+<span class="file-meta" id="file-label">支持 PNG / JPG / WEBP / SVG</span>
+</label><label>
+<span>画布尺寸（固定）</span>
+<select id="size-select">
+<option selected="" value="256">256x256</option>
+</select>
+</label><div class="template-picker-card">
+<div class="panel-head compact">
+<h2>图纸模板</h2>
+<p>模板外区域会被裁掉；不选则保持正方形画布。</p>
+</div>
+<div class="field-grid template-picker-grid">
+<label>
+<span>模板分类</span>
+<select id="template-category-select">
+<option selected="" value="all">全部模板</option>
+</select>
+</label>
+<label>
+<span>当前模板</span>
+<select id="template-select">
+<option selected="" value="none">无模板（正方形）</option>
+</select>
+</label>
+</div>
+<div class="template-preview-card">
+<div class="template-preview-thumb">
+<img alt="当前图纸模板预览" id="template-preview-image"/>
+</div>
+<div class="template-preview-copy">
+<strong id="template-preview-label">无模板（正方形）</strong>
+<small>裁剪会在生成预览和命令时生效。</small>
+</div>
+</div>
+</div><details class="character-builder">
+<summary>
+<span><strong>捏预制角色 · 实验入口</strong><small>预览脸型、发型和发色</small></span>
+<span class="character-builder-badge">后续功能</span>
+</summary>
+<p class="hint character-builder-note">这是独立的界面原型，选项暂时只影响下方预览，不会进入绘图脚本。</p>
+<div class="character-builder-layout">
+<div aria-live="polite" class="character-preview" id="character-preview"></div>
+<div class="character-options">
+<fieldset>
+<legend>脸型</legend>
+<div class="character-choice-row">
+<button aria-pressed="true" class="character-choice active" data-character-face="round" type="button">圆润</button>
+<button aria-pressed="false" class="character-choice" data-character-face="oval" type="button">鹅蛋</button>
+<button aria-pressed="false" class="character-choice" data-character-face="angular" type="button">方圆</button>
+</div>
+</fieldset>
+<fieldset>
+<legend>发型</legend>
+<div class="character-choice-row">
+<button aria-pressed="true" class="character-choice active" data-character-hair="fringe" type="button">齐刘海</button>
+<button aria-pressed="false" class="character-choice" data-character-hair="side" type="button">侧分</button>
+<button aria-pressed="false" class="character-choice" data-character-hair="curls" type="button">卷发</button>
+<button aria-pressed="false" class="character-choice" data-character-hair="short" type="button">短发</button>
+</div>
+</fieldset>
+<label class="character-color-field"><span>发色</span><input id="character-hair-color" type="color" value="#574237"/></label>
+</div>
+</div>
+</details></div></details><details class="param-group" open=""><summary>02 · 画笔与色彩</summary><div class="param-group-body"><div class="execution-box mono-note-box">
+<div class="panel-head compact">
+<h2>绘制模式</h2>
+<p>256x256 坐标画布，从中心起步。正式绘制会自动切到所选像素画笔。</p>
+</div>
+<p class="hint" id="studio-mode-hint">
+                深色像素会绘制，浅色像素会保留为空白背景，不需要切换调色板。
+              </p>
+</div><div class="brush-picker-card">
+<div class="panel-head compact">
+<h2>像素画笔</h2>
+<p>开始或恢复绘制时会自动进入笔刷页并切换预设。</p>
+</div>
+<div class="brush-picker-layout brush-picker-layout-single">
+<section aria-label="方块像素画笔" class="brush-picker-family">
+<div class="brush-picker-family-head">
+<strong>方块像素</strong>
+<small>当前开放</small>
+</div>
+<div class="brush-picker-grid">
+<button class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="1" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-square" data-brush-visual-size="1"></span>
+<span class="brush-option-label">1 像素</span>
+</button>
+<button class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="3" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-square" data-brush-visual-size="3"></span>
+<span class="brush-option-label">3 像素</span>
+</button>
+<button class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="7" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-square" data-brush-visual-size="7"></span>
+<span class="brush-option-label">7 像素</span>
+</button>
+<button class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="13" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-square" data-brush-visual-size="13"></span>
+<span class="brush-option-label">13 像素</span>
+</button>
+<button class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="19" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-square" data-brush-visual-size="19"></span>
+<span class="brush-option-label">19 像素</span>
+</button>
+<button class="brush-option-button" data-brush-shape-option="square" data-brush-size-option="27" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-square" data-brush-visual-size="27"></span>
+<span class="brush-option-label">27 像素</span>
+</button>
+</div>
+</section>
+<section aria-label="圆形像素画笔（预留）" class="brush-picker-family brush-picker-family-reserved">
+<div class="brush-picker-family-head">
+<strong>圆形像素</strong>
+<small>预留中，暂不可选</small>
+</div>
+<div class="brush-picker-grid">
+<button aria-disabled="true" class="brush-option-button" disabled="" tabindex="-1" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-round" data-brush-visual-size="1"></span>
+<span class="brush-option-label">1 像素</span>
+</button>
+<button aria-disabled="true" class="brush-option-button" disabled="" tabindex="-1" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-round" data-brush-visual-size="3"></span>
+<span class="brush-option-label">3 像素</span>
+</button>
+<button aria-disabled="true" class="brush-option-button" disabled="" tabindex="-1" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-round" data-brush-visual-size="7"></span>
+<span class="brush-option-label">7 像素</span>
+</button>
+<button aria-disabled="true" class="brush-option-button" disabled="" tabindex="-1" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-round" data-brush-visual-size="13"></span>
+<span class="brush-option-label">13 像素</span>
+</button>
+<button aria-disabled="true" class="brush-option-button" disabled="" tabindex="-1" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-round" data-brush-visual-size="19"></span>
+<span class="brush-option-label">19 像素</span>
+</button>
+<button aria-disabled="true" class="brush-option-button" disabled="" tabindex="-1" type="button">
+<span aria-hidden="true" class="brush-option-icon brush-option-icon-round" data-brush-visual-size="27"></span>
+<span class="brush-option-label">27 像素</span>
+</button>
+</div>
+</section>
+</div>
+<div class="hidden">
+<label>
+<span>画笔大小</span>
+<select id="brush-size-select">
+<option value="1">1</option>
+<option selected="" value="3">3</option>
+<option value="7">7</option>
+<option value="13">13</option>
+<option value="19">19</option>
+<option value="27">27</option>
+</select>
+</label>
+<label>
+<span>笔刷形状</span>
+<select id="brush-shape-select">
+<option selected="" value="square">方形笔刷</option>
+<option value="round">圆形笔刷</option>
+</select>
+</label>
+</div>
+</div><label>
+<span>绘制模式</span>
+<select id="color-mode-select">
+<option selected="" value="mono">单色绘制</option>
+<option value="palette">自定义多色</option>
+<option value="official">官方色绘制</option>
+</select>
+</label><label>
+<span>色阶数量</span>
+<select id="color-count-select">
+<option value="8">8 色</option>
+<option value="9">9 色</option>
+<option value="16">16 色</option>
+<option value="18">18 色</option>
+<option value="24">24 色</option>
+<option selected="" value="32">32 色</option>
+<option value="64">64 色</option>
+<option value="84">84 色</option>
+<option value="128">128 色</option>
+</select>
+</label></div></details><details class="param-group"><summary>03 · 位置与高级设置</summary><div class="param-group-body"><label class="range-row">
+<span id="threshold-label">单色阈值</span>
+<input id="threshold-range" max="255" min="0" type="range" value="128"/>
+<strong id="threshold-value">128</strong>
+</label><label class="range-row">
+<span>导入缩放</span>
+<input id="scale-range" max="200" min="25" step="1" type="range" value="100"/>
+<span class="range-number-group">
+<input class="range-number-input" id="scale-input" max="200" min="25" step="1" type="number" value="100"/>
+<span class="range-unit">%</span>
+</span>
+</label><label class="range-row">
+<span>横向位置</span>
+<input id="offset-x-range" max="100" min="-100" step="1" type="range" value="0"/>
+<span class="range-number-group">
+<input class="range-number-input" id="offset-x-input" max="100" min="-100" step="1" type="number" value="0"/>
+<span class="range-unit">%</span>
+</span>
+</label><label class="range-row">
+<span>纵向位置</span>
+<input id="offset-y-range" max="100" min="-100" step="1" type="range" value="0"/>
+<span class="range-number-group">
+<input class="range-number-input" id="offset-y-input" max="100" min="-100" step="1" type="number" value="0"/>
+<span class="range-unit">%</span>
+</span>
+</label><label class="checkbox-card recenter-card hidden" for="recenter-strategy-checkbox">
+<input id="recenter-strategy-checkbox" type="checkbox"/>
+<span class="checkbox-copy">
+<strong>回中优化（实验）</strong>
+<small>只在预计更快时插入回中动作；默认关闭，适合真实设备对比测试。</small>
+</span>
+</label></div></details><div class="design-cta"><button class="ghost" id="design-generate-button" type="button">更新预览</button><button class="primary" id="design-to-execute-button" type="button">下一步：执行绘图 →</button><p class="hint">导图与调色不需要连接开发板。</p></div></aside></main>
+</section><section class="page" data-page="studio-execute" hidden="">
+<div aria-live="polite" class="execute-readiness-bar" id="execute-readiness-bar"></div>
+<main class="execute-workbench">
+<section class="panel execution-control-panel">
+<div class="execution-overview"><div class="execution-thumbnail"><img alt="当前绘图预览" hidden="" id="execute-preview-image"/><span id="execute-preview-empty">等待图片预览</span></div><div class="execution-key-metrics"><span class="flow-eyebrow">DRAWING SESSION</span><h2>执行绘图</h2><p>确认画布后，将指令发送到 Switch。</p><dl><div><dt>预计耗时</dt><dd id="execute-runtime">—</dd></div><div><dt>指令数</dt><dd id="execute-command-count">0</dd></div></dl></div></div>
+<section class="origin-check-card"><h3>开始前，确认画布中心</h3><p>普通绘图默认从画布中心起步，不会自动推摇杆到角落校准。请重新进入游戏绘图页、缩放到预期比例，并将光标留在画布中心；官方色模式保留默认 9 个色槽。</p><label><input id="execute-origin-confirmed" type="checkbox"/><span>我已确认游戏画布与中心起点</span></label></section>
+<div class="execution-controls" id="execution-controls"><div class="execution-box">
+<div class="panel-head compact">
+<h2>执行</h2>
+<p>选择串口后发送脚本。开始前确认 Switch 停在默认画布。</p>
+</div>
+<div class="field-grid execution-grid">
+<label>
+<span>串口设备</span>
+<select id="studio-port-select">
+<option value="">未检测到串口</option>
+</select>
+</label>
+</div>
+<div class="action-row slim">
+<button class="ghost" id="refresh-ports-button" type="button">刷新串口</button>
+</div>
+<p class="hint" id="execution-hint">请选择串口设备，连接手柄后即可直接开始绘制。</p>
+<p class="hint">执行期间不要触碰手柄或页面。</p>
+</div><div class="action-row">
+<button class="primary" id="quick-start-button">一键开始绘制</button>
+<button class="ghost" id="generate-button">仅生成命令</button>
+<button class="ghost" disabled="" id="execute-button">执行现有脚本</button>
+</div><div class="action-row slim">
+<button class="ghost" disabled="" id="pause-execution-button" type="button">暂停绘制</button>
+<button class="ghost" disabled="" id="resume-execution-button" type="button">继续绘制</button>
+<button class="ghost" disabled="" id="stop-execution-button" type="button">中断并保存恢复点</button>
+</div><p class="hint">暂停和中断会在当前命令完成后生效。</p><p class="hint" id="studio-execution-status">当前未开始绘制。</p><section aria-label="应急操作" class="execution-emergency hidden" id="execution-emergency-panel">
+<p class="hint">
+                仅在中断长时间无响应时使用。
+              </p>
+<button class="ghost danger" disabled="" id="reset-execution-button" type="button">强制清除卡住状态</button>
+</section></div>
+</section>
+<aside class="execution-side-panel"><div class="studio-connection-card studio-connection-warning" id="studio-connection-card">
+<div class="studio-connection-copy">
+<span class="status-pill" id="studio-connection-pill">需要测试</span>
+<strong class="status-title" id="studio-connection-title">需要先进行手柄测试</strong>
+<p class="status-detail" id="studio-connection-detail">
+                  当前还没有确认开发板已经连上 Switch。开始绘制前，请先到“手柄测试”页完成连接。
+                </p>
+</div>
+<button class="ghost" id="studio-open-controller-button" type="button">前往手柄测试</button>
+</div><section aria-label="恢复任务" class="recovery-panel">
+<div class="panel-head compact">
+<h2>恢复任务</h2>
+<p>恢复前先在 Switch 里保存，并重新进入绘画页。</p>
+</div>
+<p class="hint" id="recovery-empty-state">当前没有可恢复任务。</p>
+<div class="recovery-session-list" id="recovery-session-list"></div>
+</section></aside>
+</main>
+<section aria-hidden="true" aria-labelledby="workflow-title" class="workflow-guide legacy-workflow-guide" hidden="">
+<div class="workflow-heading">
+<div>
+<span class="workflow-eyebrow">DRAWING WORKFLOW</span>
+<h2 id="workflow-title">从连接到落笔，一步一步来</h2>
+</div>
+<p aria-live="polite" id="workflow-summary">先连接开发板，再按步骤检查绘图起点与预览。</p>
+</div>
+<ol aria-label="绘图步骤" class="workflow-progress" id="workflow-progress">
+<li data-workflow-progress="connect"><span>01</span>连接手柄</li>
+<li data-workflow-progress="position"><span>02</span>确认起点</li>
+<li data-workflow-progress="image"><span>03</span>选择图片</li>
+<li data-workflow-progress="preview"><span>04</span>检查预览</li>
+<li data-workflow-progress="draw"><span>05</span>开始绘制</li>
+</ol>
+<div class="workflow-current-step">
+<span class="workflow-step-number" id="workflow-step-number">01</span>
+<div class="workflow-step-copy">
+<h3 id="workflow-step-title">先确认手柄连接</h3>
+<p id="workflow-step-detail">用 USB 将 ESP32 接到电脑，并让它连接到 Switch 2。点击下方按钮检查当前连接状态。</p>
+</div>
+<button class="primary" data-workflow-action="connect" id="workflow-step-action" type="button">打开手柄测试</button>
+</div>
+</section></section>
+<section class="page" data-page="firmware">
+<main class="focused-workbench firmware-workbench">
+<section class="panel panel-firmware-actions">
+<div class="panel-head">
+<h2>刷入固件</h2>
+<p>通过本机 PlatformIO 编译并刷入 ESP32。</p>
+</div>
+<div class="field-grid">
+<label>
+<span>固件版本</span>
+<select id="firmware-model-select"></select>
+</label>
+<label>
+<span>目标环境</span>
+<select id="firmware-env-select"></select>
+</label>
+<label>
+<span>串口设备</span>
+<select id="firmware-port-select">
+<option value="">未检测到串口</option>
+</select>
+</label>
+</div>
+<p class="hint" id="firmware-platformio-hint">正在检测 PlatformIO...</p>
+<p class="hint" id="firmware-env-hint">选择目标开发板后，这里会显示对应说明。</p>
+<div class="mono-note-box firmware-web-flasher-card">
+<div class="panel-head compact">
+<h2>也可在线刷机</h2>
+<p class="hint" id="firmware-web-flasher-hint">
                   GitHub Pages 上也提供了 Friend Maker Firmware Flasher。请先在网页端刷入和当前固件版本对应的版本，刷完后再到“手柄测试”页继续连接。
                 </p>
-              </div>
-              <div class="action-row slim">
-                <a
-                  class="ghost-link"
-                  href="https://zhouxiyu1997.github.io/friendmaker/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
+</div>
+<div class="action-row slim">
+<a class="ghost-link" href="https://zhouxiyu1997.github.io/friendmaker/" rel="noreferrer" target="_blank">
                   打开在线刷机站
                 </a>
-                <button id="firmware-open-controller-button" class="ghost" type="button">前往手柄测试</button>
-              </div>
-            </div>
-
-            <div id="windows-driver-panel" class="driver-panel hidden">
-              <strong>Windows 串口驱动</strong>
-              <p id="windows-driver-hint">
+<button class="ghost" id="firmware-open-controller-button" type="button">前往手柄测试</button>
+</div>
+</div>
+<div class="driver-panel hidden" id="windows-driver-panel">
+<strong>Windows 串口驱动</strong>
+<p id="windows-driver-hint">
                 PlatformIO 已就绪但仍没有串口设备时，请先确认数据线可传输数据并重新插拔 ESP32。
               </p>
-              <div class="action-row slim">
-                <button id="install-cp210x-driver-button" class="ghost" type="button">
+<div class="action-row slim">
+<button class="ghost" id="install-cp210x-driver-button" type="button">
                   安装 CP210x 驱动（优先）
                 </button>
-                <button id="install-ch341-driver-button" class="ghost" type="button">
+<button class="ghost" id="install-ch341-driver-button" type="button">
                   安装 CH340/CH341 驱动（备选）
                 </button>
-              </div>
-            </div>
+</div>
+</div>
+<div class="action-row">
+<button class="ghost" id="firmware-refresh-button" type="button">刷新串口</button>
+<button class="ghost hidden" id="firmware-install-tooling-button" type="button">准备 PlatformIO</button>
+<button class="primary" id="firmware-flash-button">编译并刷入固件</button>
+<button class="ghost" id="firmware-stop-button" type="button">停止刷入</button>
+</div>
+</section>
 
-            <div class="action-row">
-              <button id="firmware-refresh-button" class="ghost" type="button">刷新串口</button>
-              <button id="firmware-install-tooling-button" class="ghost hidden" type="button">准备 PlatformIO</button>
-              <button id="firmware-flash-button" class="primary">编译并刷入固件</button>
-              <button id="firmware-stop-button" class="ghost" type="button">停止刷入</button>
-            </div>
-          </section>
-
-          <div
-            class="layout-splitter layout-splitter-vertical firmware-splitter-column"
-            data-layout-splitter
-            data-layout-id="firmware"
-            data-layout-axis="x"
-            data-layout-index="0"
-            role="separator"
-            tabindex="0"
-            aria-orientation="vertical"
-            aria-label="调整刷入操作和刷入结果宽度"
-          ></div>
-
-          <section class="panel panel-firmware-result">
-            <div class="panel-head">
-              <h2>刷入结果</h2>
-              <p>最近一次刷写状态。</p>
-            </div>
-
-            <div id="firmware-status-card" class="firmware-status-card firmware-status-idle">
-              <span id="firmware-status-pill" class="status-pill">待执行</span>
-              <strong id="firmware-status-title" class="status-title">等待刷入固件</strong>
-              <p id="firmware-status-detail" class="status-detail">
+<section class="panel panel-firmware-result">
+<div class="panel-head">
+<h2>刷入结果</h2>
+<p>最近一次刷写状态。</p>
+</div>
+<div class="firmware-status-card firmware-status-idle" id="firmware-status-card">
+<span class="status-pill" id="firmware-status-pill">待执行</span>
+<strong class="status-title" id="firmware-status-title">等待刷入固件</strong>
+<p class="status-detail" id="firmware-status-detail">
                 点击“编译并刷入固件”后，这里会显示成功或失败。
               </p>
-            </div>
+</div>
+<dl class="firmware-meta-list">
+<div class="firmware-meta-row">
+<dt>目标环境</dt>
+<dd id="firmware-status-env">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>串口设备</dt>
+<dd id="firmware-status-port">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>PlatformIO</dt>
+<dd id="firmware-status-tooling">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>最近更新</dt>
+<dd id="firmware-status-time">-</dd>
+</div>
+</dl>
+</section>
 
-            <dl class="firmware-meta-list">
-              <div class="firmware-meta-row">
-                <dt>目标环境</dt>
-                <dd id="firmware-status-env">-</dd>
-              </div>
-              <div class="firmware-meta-row">
-                <dt>串口设备</dt>
-                <dd id="firmware-status-port">-</dd>
-              </div>
-              <div class="firmware-meta-row">
-                <dt>PlatformIO</dt>
-                <dd id="firmware-status-tooling">-</dd>
-              </div>
-              <div class="firmware-meta-row">
-                <dt>最近更新</dt>
-                <dd id="firmware-status-time">-</dd>
-              </div>
-            </dl>
-          </section>
 
-          <div
-            class="layout-splitter layout-splitter-horizontal firmware-splitter-row"
-            data-layout-splitter
-            data-layout-id="firmware"
-            data-layout-axis="y"
-            data-layout-index="0"
-            role="separator"
-            tabindex="0"
-            aria-orientation="horizontal"
-            aria-label="调整刷入区域和日志高度"
-          ></div>
+</main>
+</section>
+<section class="page" data-page="controller">
+<main class="focused-workbench controller-workbench">
+<section class="panel panel-controller-actions">
+<div class="panel-head">
+<h2>手柄测试</h2>
+<p>用单步命令验证真实设备动作。</p>
+</div>
+<div class="field-grid">
+<label>
+<span>串口设备</span>
+<select id="controller-port-select">
+<option value="">未检测到串口</option>
+</select>
+</label>
+<label>
+<span>摇杆步数</span>
+<select id="controller-step-select">
+<option value="1">1 格</option>
+<option value="2">2 格</option>
+<option value="4">4 格</option>
+</select>
+</label>
+</div>
+<div class="action-row slim">
+<button class="ghost" id="controller-refresh-button" type="button">刷新串口</button>
+<button class="ghost" id="controller-info-button" type="button">连接手柄</button>
+<button class="ghost" id="controller-reset-button" type="button">重置手柄蓝牙</button>
+<button class="ghost" id="controller-clear-peer-button" type="button">清除已保存主机</button>
+<button class="ghost" id="controller-disconnect-button" type="button">断开串口</button>
+</div>
+<p class="hint" id="controller-serial-session-status">串口会在首次发送测试命令时自动连接。</p>
+<p class="hint" id="controller-timing-hint">动作测试会先套用“调试测速”页里的当前 timing。</p>
+<div class="controller-test-layout">
+<div class="test-block">
+<p class="block-title">摇杆移动</p>
+<div class="dpad-grid">
+<button class="ghost dpad-up" data-controller-action="move-up">上</button>
+<button class="ghost dpad-left" data-controller-action="move-left">左</button>
+<div class="dpad-center dpad-label">左摇杆</div>
+<button class="ghost dpad-right" data-controller-action="move-right">右</button>
+<button class="ghost dpad-down" data-controller-action="move-down">下</button>
+</div>
+</div>
+<div class="test-block">
+<p class="block-title">方向键</p>
+<div class="dpad-grid">
+<button class="ghost dpad-up" data-controller-action="dpad-up">上</button>
+<button class="ghost dpad-left" data-controller-action="dpad-left">左</button>
+<div class="dpad-center dpad-label">十字键</div>
+<button class="ghost dpad-right" data-controller-action="dpad-right">右</button>
+<button class="ghost dpad-down" data-controller-action="dpad-down">下</button>
+</div>
+</div>
+<div class="test-block wide">
+<p class="block-title">按钮测试</p>
+<div class="button-grid controller-button-grid">
+<button class="ghost" data-controller-action="button-l">L</button>
+<button class="ghost" data-controller-action="button-zl">ZL</button>
+<button class="ghost" data-controller-action="button-x">X</button>
+<button class="ghost" data-controller-action="button-y">Y</button>
+<button class="ghost" data-controller-action="button-r">R</button>
+<button class="ghost" data-controller-action="button-zr">ZR</button>
+<button class="ghost" data-controller-action="button-a">A</button>
+<button class="ghost" data-controller-action="button-b">B</button>
+<button class="ghost" data-controller-action="button-minus">-</button>
+<button class="ghost" data-controller-action="button-plus">+</button>
+<button class="ghost" data-controller-action="button-home">Home</button>
+<button class="ghost" data-controller-action="button-capture">Capture</button>
+<button class="ghost" data-controller-action="button-ls">LS</button>
+<button class="ghost" data-controller-action="button-rs">RS</button>
+<button class="ghost wide" data-controller-action="pair-lr">L+R 配对</button>
+</div>
+</div>
+<div class="test-block wide hidden">
+<p class="block-title">回中诊断</p>
+<div class="button-grid recenter-diagnostic-grid">
+<button class="ghost" data-controller-action="recenter-stick-only">只推左摇杆</button>
+<button class="ghost" data-controller-action="recenter-stick-wait">推杆后等待</button>
+<button class="ghost" data-controller-action="recenter-full">完整回中宏</button>
+</div>
+</div>
+</div>
+<label>
+<span>自定义测试命令</span>
+<textarea id="controller-custom-commands" placeholder="例如：
+I
+BTN HOME
+BTN DUP
+M 1 0" rows="6"></textarea>
+</label>
+<div class="action-row">
+<button class="primary" id="controller-send-custom-button">发送自定义命令</button>
+</div>
+</section>
 
-          <section class="panel firmware-log-panel">
-            <div class="panel-head">
-              <h2>刷写日志</h2>
-              <p>PlatformIO 输出。</p>
-            </div>
-
-            <div class="action-row slim log-toolbar">
-              <button id="firmware-copy-log-button" class="ghost" type="button">复制日志</button>
-              <button id="firmware-clear-log-button" class="ghost" type="button">清空日志</button>
-            </div>
-
-            <pre id="firmware-log-output" class="log-output" data-empty-log="等待刷入固件...">等待刷入固件...</pre>
-          </section>
-        </main>
-      </section>
-
-      <section class="page" data-page="controller">
-        <main class="controller-grid resizable-layout" data-layout-id="controller">
-          <section class="panel panel-controller-actions">
-            <div class="panel-head">
-              <h2>手柄测试</h2>
-              <p>用单步命令验证真实设备动作。</p>
-            </div>
-
-            <div class="field-grid">
-              <label>
-                <span>串口设备</span>
-                <select id="controller-port-select">
-                  <option value="">未检测到串口</option>
-                </select>
-              </label>
-
-              <label>
-                <span>摇杆步数</span>
-                <select id="controller-step-select">
-                  <option value="1">1 格</option>
-                  <option value="2">2 格</option>
-                  <option value="4">4 格</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="action-row slim">
-              <button id="controller-refresh-button" class="ghost" type="button">刷新串口</button>
-              <button id="controller-info-button" class="ghost" type="button">连接手柄</button>
-              <button id="controller-reset-button" class="ghost" type="button">重置手柄蓝牙</button>
-              <button id="controller-clear-peer-button" class="ghost" type="button">清除已保存主机</button>
-              <button id="controller-disconnect-button" class="ghost" type="button">断开串口</button>
-            </div>
-            <p id="controller-serial-session-status" class="hint">串口会在首次发送测试命令时自动连接。</p>
-            <p id="controller-timing-hint" class="hint">动作测试会先套用“调试测速”页里的当前 timing。</p>
-
-            <div class="controller-test-layout">
-              <div class="test-block">
-                <p class="block-title">摇杆移动</p>
-                <div class="dpad-grid">
-                  <button class="ghost dpad-up" data-controller-action="move-up">上</button>
-                  <button class="ghost dpad-left" data-controller-action="move-left">左</button>
-                  <div class="dpad-center dpad-label">左摇杆</div>
-                  <button class="ghost dpad-right" data-controller-action="move-right">右</button>
-                  <button class="ghost dpad-down" data-controller-action="move-down">下</button>
-                </div>
-              </div>
-
-              <div class="test-block">
-                <p class="block-title">方向键</p>
-                <div class="dpad-grid">
-                  <button class="ghost dpad-up" data-controller-action="dpad-up">上</button>
-                  <button class="ghost dpad-left" data-controller-action="dpad-left">左</button>
-                  <div class="dpad-center dpad-label">十字键</div>
-                  <button class="ghost dpad-right" data-controller-action="dpad-right">右</button>
-                  <button class="ghost dpad-down" data-controller-action="dpad-down">下</button>
-                </div>
-              </div>
-
-              <div class="test-block wide">
-                <p class="block-title">按钮测试</p>
-                <div class="button-grid controller-button-grid">
-                  <button class="ghost" data-controller-action="button-l">L</button>
-                  <button class="ghost" data-controller-action="button-zl">ZL</button>
-                  <button class="ghost" data-controller-action="button-x">X</button>
-                  <button class="ghost" data-controller-action="button-y">Y</button>
-                  <button class="ghost" data-controller-action="button-r">R</button>
-                  <button class="ghost" data-controller-action="button-zr">ZR</button>
-                  <button class="ghost" data-controller-action="button-a">A</button>
-                  <button class="ghost" data-controller-action="button-b">B</button>
-                  <button class="ghost" data-controller-action="button-minus">-</button>
-                  <button class="ghost" data-controller-action="button-plus">+</button>
-                  <button class="ghost" data-controller-action="button-home">Home</button>
-                  <button class="ghost" data-controller-action="button-capture">Capture</button>
-                  <button class="ghost" data-controller-action="button-ls">LS</button>
-                  <button class="ghost" data-controller-action="button-rs">RS</button>
-                  <button class="ghost wide" data-controller-action="pair-lr">L+R 配对</button>
-                </div>
-              </div>
-
-              <div class="test-block wide hidden">
-                <p class="block-title">回中诊断</p>
-                <div class="button-grid recenter-diagnostic-grid">
-                  <button class="ghost" data-controller-action="recenter-stick-only">只推左摇杆</button>
-                  <button class="ghost" data-controller-action="recenter-stick-wait">推杆后等待</button>
-                  <button class="ghost" data-controller-action="recenter-full">完整回中宏</button>
-                </div>
-              </div>
-            </div>
-
-            <label>
-              <span>自定义测试命令</span>
-              <textarea id="controller-custom-commands" rows="6" placeholder="例如：&#10;I&#10;BTN HOME&#10;BTN DUP&#10;M 1 0"></textarea>
-            </label>
-
-            <div class="action-row">
-              <button id="controller-send-custom-button" class="primary">发送自定义命令</button>
-            </div>
-          </section>
-
-          <div
-            class="layout-splitter layout-splitter-vertical controller-splitter-column"
-            data-layout-splitter
-            data-layout-id="controller"
-            data-layout-axis="x"
-            data-layout-index="0"
-            role="separator"
-            tabindex="0"
-            aria-orientation="vertical"
-            aria-label="调整手柄测试和连接状态宽度"
-          ></div>
-
-          <section class="panel panel-controller-status">
-            <div class="panel-head">
-              <h2>连接状态</h2>
-              <p>蓝牙发现、认证、连接和发送状态。</p>
-            </div>
-
-            <div id="controller-status-card" class="firmware-status-card firmware-status-idle controller-status-card">
-              <span id="controller-status-pill" class="status-pill">待连接</span>
-              <strong id="controller-status-title" class="status-title">等待连接手柄</strong>
-              <p id="controller-status-detail" class="status-detail">
+<section class="panel panel-controller-status">
+<div class="panel-head">
+<h2>连接状态</h2>
+<p>蓝牙发现、认证、连接和发送状态。</p>
+</div>
+<div class="firmware-status-card firmware-status-idle controller-status-card" id="controller-status-card">
+<span class="status-pill" id="controller-status-pill">待连接</span>
+<strong class="status-title" id="controller-status-title">等待连接手柄</strong>
+<p class="status-detail" id="controller-status-detail">
                 点击“连接手柄”后，这里会显示当前蓝牙发现、认证、连接和报告发送状态。
               </p>
+<div class="controller-health-grid">
+<div class="controller-health-item">
+<span>可发现</span>
+<strong id="controller-health-discoverable">未知</strong>
+</div>
+<div class="controller-health-item">
+<span>已认证</span>
+<strong id="controller-health-auth">未知</strong>
+</div>
+<div class="controller-health-item">
+<span>已连接</span>
+<strong id="controller-health-connected">未知</strong>
+</div>
+<div class="controller-health-item">
+<span>已配对</span>
+<strong id="controller-health-paired">未知</strong>
+</div>
+<div class="controller-health-item">
+<span>可发送</span>
+<strong id="controller-health-ready">未知</strong>
+</div>
+</div>
+<dl class="firmware-meta-list controller-meta-list">
+<div class="firmware-meta-row">
+<dt>传输层</dt>
+<dd id="controller-status-transport">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>配置</dt>
+<dd id="controller-status-profile">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>最近主机</dt>
+<dd id="controller-status-peer">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>初始化步骤</dt>
+<dd id="controller-status-init-step">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>初始化结果</dt>
+<dd id="controller-status-init-error">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>最近更新</dt>
+<dd id="controller-status-time">-</dd>
+</div>
+</dl>
+</div>
+</section>
 
-              <div class="controller-health-grid">
-                <div class="controller-health-item">
-                  <span>可发现</span>
-                  <strong id="controller-health-discoverable">未知</strong>
-                </div>
-                <div class="controller-health-item">
-                  <span>已认证</span>
-                  <strong id="controller-health-auth">未知</strong>
-                </div>
-                <div class="controller-health-item">
-                  <span>已连接</span>
-                  <strong id="controller-health-connected">未知</strong>
-                </div>
-                <div class="controller-health-item">
-                  <span>已配对</span>
-                  <strong id="controller-health-paired">未知</strong>
-                </div>
-                <div class="controller-health-item">
-                  <span>可发送</span>
-                  <strong id="controller-health-ready">未知</strong>
-                </div>
-              </div>
 
-              <dl class="firmware-meta-list controller-meta-list">
-                <div class="firmware-meta-row">
-                  <dt>传输层</dt>
-                  <dd id="controller-status-transport">-</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>配置</dt>
-                  <dd id="controller-status-profile">-</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>最近主机</dt>
-                  <dd id="controller-status-peer">-</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>初始化步骤</dt>
-                  <dd id="controller-status-init-step">-</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>初始化结果</dt>
-                  <dd id="controller-status-init-error">-</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>最近更新</dt>
-                  <dd id="controller-status-time">-</dd>
-                </div>
-              </dl>
-            </div>
-          </section>
+</main>
+</section>
+<section class="page" data-page="timing">
+<main class="focused-workbench timing-workbench">
+<section class="panel timing-overview-panel">
+<div class="panel-head">
+<h2>先看这个</h2>
+<p>按顺序调参，先稳定再提速。</p>
+</div>
+<div class="timing-overview-grid">
+<article class="timing-guide-card">
+<div class="timing-guide-head">
+<span class="timing-guide-badge">推荐流程</span>
+<strong>先稳，再快，最后复现</strong>
+</div>
+<p class="timing-current-summary" id="timing-current-summary">当前会同时用于手柄测试、测速和正式绘制：稳定等待 45ms · 按键保持 65ms。</p>
+<div class="timing-flow-grid">
+<article class="timing-flow-item">
+<span class="timing-flow-index">1</span>
+<div>
+<strong>先试 1 格和 A</strong>
+<p>如果 1 格都不稳，先别跑长测，先把参数调慢一点。</p>
+</div>
+</article>
+<article class="timing-flow-item">
+<span class="timing-flow-index">2</span>
+<div>
+<strong>先调稳定，再调力度</strong>
+<p>优先调“稳定等待”，只有确认方向稳了，再微调“按键保持”。</p>
+</div>
+</article>
+<article class="timing-flow-item">
+<span class="timing-flow-index">3</span>
+<div>
+<strong>从短测跑到长测</strong>
+<p>先跑快速检查，再看累计漂移，最后用以中心为基准的 6 行 x 240 点阵做真实复现。</p>
+</div>
+</article>
+</div>
+</article>
+<article class="timing-symptom-card">
+<div class="timing-guide-head">
+<span class="timing-guide-badge">按现象排查</span>
+<strong>看到这些情况，就这样调</strong>
+</div>
+<div class="timing-symptom-grid">
+<article class="timing-symptom-item">
+<strong>拐弯会歪、越跑越偏</strong>
+<p>先把“稳定等待”调大 1 到 3ms，再跑快速检查。</p>
+</article>
+<article class="timing-symptom-item">
+<strong>A 偶尔没画出来、少点</strong>
+<p>先把“按键保持”调大 1 到 3ms，再试单点和短测。</p>
+</article>
+<article class="timing-symptom-item">
+<strong>已经很稳，只是想更快</strong>
+<p>每次只减 1 到 2ms，先减“稳定等待”，每改一次都复测。</p>
+</article>
+<article class="timing-symptom-item">
+<strong>长测后才开始漂</strong>
+<p>直接跑以中心为基准的 6 行 x 240 点阵，看长直线末段和换行处是不是开始错位。</p>
+</article>
+</div>
+</article>
+</div>
+</section>
 
-          <div
-            class="layout-splitter layout-splitter-horizontal controller-splitter-row"
-            data-layout-splitter
-            data-layout-id="controller"
-            data-layout-axis="y"
-            data-layout-index="0"
-            role="separator"
-            tabindex="0"
-            aria-orientation="horizontal"
-            aria-label="调整手柄测试区域和日志高度"
-          ></div>
+<section class="panel panel-timing-controls">
+<div class="panel-head">
+<h2>先调这两个旋钮</h2>
+<p>这两个值会同时用于测试和正式绘制。</p>
+</div>
+<div class="field-grid">
+<label>
+<span>当前串口</span>
+<select id="timing-port-select">
+<option value="">未检测到串口</option>
+</select>
+</label>
+<label>
+<span>每次移动几格</span>
+<select id="timing-step-select">
+<option selected="" value="1">1 格</option>
+<option value="3">3 格</option>
+<option value="5">5 格</option>
+</select>
+</label>
+</div>
+<div class="timing-control-grid">
+<article class="timing-control-card timing-control-card-primary">
+<div class="timing-control-head">
+<div>
+<p class="timing-control-kicker">第一优先</p>
+<h3>稳定等待</h3>
+<p class="timing-control-subtitle">技术名：inputDelay</p>
+</div>
+<span class="timing-control-badge" id="timing-input-delay-badge">推荐起点</span>
+</div>
+<p class="timing-control-copy">决定每次动作后留多少缓冲时间，最像“稳定性旋钮”。转向错位、连续动作吃不稳、偶发漂移，先动它。</p>
+<label class="range-row timing-control-range">
+<span class="timing-range-label">
+<strong>当前值</strong>
+<small>建议从 45ms 起步</small>
+</span>
+<input id="timing-input-delay-range" max="100" min="16" step="1" type="range" value="45"/>
+<span class="range-number-group">
+<input class="range-number-input" id="timing-input-delay-input" max="100" min="16" step="1" type="number" value="45"/>
+<span class="range-unit">ms</span>
+</span>
+</label>
+<p class="timing-control-tip" id="timing-input-delay-tip">如果拐弯会歪或越跑越偏，先加 1 到 3ms 再测。</p>
+</article>
+<article class="timing-control-card">
+<div class="timing-control-head">
+<div>
+<p class="timing-control-kicker">第二优先</p>
+<h3>按键保持</h3>
+<p class="timing-control-subtitle">技术名：buttonPressDuration</p>
+</div>
+<span class="timing-control-badge" id="timing-button-press-badge">推荐起点</span>
+</div>
+<p class="timing-control-copy">决定按键会按住多久，最像“力度旋钮”。A 漏按、漏步、少点时优先调它；太大时可能会变慢，甚至过冲。</p>
+<label class="range-row timing-control-range">
+<span class="timing-range-label">
+<strong>当前值</strong>
+<small>建议从 65ms 起步</small>
+</span>
+<input id="timing-button-press-range" max="100" min="16" step="1" type="range" value="65"/>
+<span class="range-number-group">
+<input class="range-number-input" id="timing-button-press-input" max="100" min="16" step="1" type="number" value="65"/>
+<span class="range-unit">ms</span>
+</span>
+</label>
+<p class="timing-control-tip" id="timing-button-press-tip">如果 A 有时没画出来或少点，先加 1 到 3ms 再测。</p>
+</article>
+</div>
+<div class="action-row">
+<button class="ghost" id="timing-reset-button" type="button">恢复推荐默认值 45 / 65</button>
+</div>
+<div class="panel-head compact">
+<h2>先做一个小动作</h2>
+<p>先用小动作确认连接和参数。</p>
+</div>
+<p class="hint" id="timing-status-hint">请先选择串口，并确保手柄已经进入“已就绪”。</p>
+<div class="controller-test-layout timing-quick-layout">
+<div class="test-block">
+<p class="block-title">方向</p>
+<div class="dpad-grid">
+<button class="ghost dpad-up" data-timing-action="move-up">上</button>
+<button class="ghost dpad-left" data-timing-action="move-left">左</button>
+<div class="dpad-center dpad-label">移动</div>
+<button class="ghost dpad-right" data-timing-action="move-right">右</button>
+<button class="ghost dpad-down" data-timing-action="move-down">下</button>
+</div>
+</div>
+<div class="test-block">
+<p class="block-title">按钮</p>
+<div class="button-grid timing-button-grid">
+<button class="ghost" data-timing-action="button-a">A</button>
+<button class="ghost" data-timing-action="button-b">B</button>
+</div>
+</div>
+</div>
+</section>
 
-          <section class="panel controller-log-panel">
-            <div class="panel-head">
-              <h2>测试日志</h2>
-              <p>按钮测试和自定义命令返回。</p>
-            </div>
-
-            <div class="action-row slim log-toolbar">
-              <button id="controller-copy-log-button" class="ghost" type="button">复制日志</button>
-              <button id="controller-clear-log-button" class="ghost" type="button">清空日志</button>
-            </div>
-
-            <pre id="controller-log-output" class="log-output" data-empty-log="等待开始测试...">等待开始测试...</pre>
-          </section>
-        </main>
-      </section>
-
-      <section class="page" data-page="timing">
-        <main class="controller-grid timing-lab-grid resizable-layout" data-layout-id="timing">
-          <section class="panel timing-overview-panel">
-            <div class="panel-head">
-              <h2>先看这个</h2>
-              <p>按顺序调参，先稳定再提速。</p>
-            </div>
-
-            <div class="timing-overview-grid">
-              <article class="timing-guide-card">
-                <div class="timing-guide-head">
-                  <span class="timing-guide-badge">推荐流程</span>
-                  <strong>先稳，再快，最后复现</strong>
-                </div>
-                <p id="timing-current-summary" class="timing-current-summary">当前会同时用于手柄测试、测速和正式绘制：稳定等待 45ms · 按键保持 65ms。</p>
-
-                <div class="timing-flow-grid">
-                  <article class="timing-flow-item">
-                    <span class="timing-flow-index">1</span>
-                    <div>
-                      <strong>先试 1 格和 A</strong>
-                      <p>如果 1 格都不稳，先别跑长测，先把参数调慢一点。</p>
-                    </div>
-                  </article>
-
-                  <article class="timing-flow-item">
-                    <span class="timing-flow-index">2</span>
-                    <div>
-                      <strong>先调稳定，再调力度</strong>
-                      <p>优先调“稳定等待”，只有确认方向稳了，再微调“按键保持”。</p>
-                    </div>
-                  </article>
-
-                  <article class="timing-flow-item">
-                    <span class="timing-flow-index">3</span>
-                    <div>
-                      <strong>从短测跑到长测</strong>
-                      <p>先跑快速检查，再看累计漂移，最后用以中心为基准的 6 行 x 240 点阵做真实复现。</p>
-                    </div>
-                  </article>
-                </div>
-              </article>
-
-              <article class="timing-symptom-card">
-                <div class="timing-guide-head">
-                  <span class="timing-guide-badge">按现象排查</span>
-                  <strong>看到这些情况，就这样调</strong>
-                </div>
-
-                <div class="timing-symptom-grid">
-                  <article class="timing-symptom-item">
-                    <strong>拐弯会歪、越跑越偏</strong>
-                    <p>先把“稳定等待”调大 1 到 3ms，再跑快速检查。</p>
-                  </article>
-
-                  <article class="timing-symptom-item">
-                    <strong>A 偶尔没画出来、少点</strong>
-                    <p>先把“按键保持”调大 1 到 3ms，再试单点和短测。</p>
-                  </article>
-
-                  <article class="timing-symptom-item">
-                    <strong>已经很稳，只是想更快</strong>
-                    <p>每次只减 1 到 2ms，先减“稳定等待”，每改一次都复测。</p>
-                  </article>
-
-                  <article class="timing-symptom-item">
-                    <strong>长测后才开始漂</strong>
-                    <p>直接跑以中心为基准的 6 行 x 240 点阵，看长直线末段和换行处是不是开始错位。</p>
-                  </article>
-                </div>
-              </article>
-            </div>
-          </section>
-
-          <div
-            class="layout-splitter layout-splitter-horizontal timing-splitter-top"
-            data-layout-splitter
-            data-layout-id="timing"
-            data-layout-axis="y"
-            data-layout-index="0"
-            role="separator"
-            tabindex="0"
-            aria-orientation="horizontal"
-            aria-label="调整概览和调试区域高度"
-          ></div>
-
-          <section class="panel panel-timing-controls">
-            <div class="panel-head">
-              <h2>先调这两个旋钮</h2>
-              <p>这两个值会同时用于测试和正式绘制。</p>
-            </div>
-
-            <div class="field-grid">
-              <label>
-                <span>当前串口</span>
-                <select id="timing-port-select">
-                  <option value="">未检测到串口</option>
-                </select>
-              </label>
-
-              <label>
-                <span>每次移动几格</span>
-                <select id="timing-step-select">
-                  <option value="1" selected>1 格</option>
-                  <option value="3">3 格</option>
-                  <option value="5">5 格</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="timing-control-grid">
-              <article class="timing-control-card timing-control-card-primary">
-                <div class="timing-control-head">
-                  <div>
-                    <p class="timing-control-kicker">第一优先</p>
-                    <h3>稳定等待</h3>
-                    <p class="timing-control-subtitle">技术名：inputDelay</p>
-                  </div>
-                  <span id="timing-input-delay-badge" class="timing-control-badge">推荐起点</span>
-                </div>
-
-                <p class="timing-control-copy">决定每次动作后留多少缓冲时间，最像“稳定性旋钮”。转向错位、连续动作吃不稳、偶发漂移，先动它。</p>
-
-                <label class="range-row timing-control-range">
-                  <span class="timing-range-label">
-                    <strong>当前值</strong>
-                    <small>建议从 45ms 起步</small>
-                  </span>
-                  <input id="timing-input-delay-range" type="range" min="16" max="100" step="1" value="45" />
-                  <span class="range-number-group">
-                    <input
-                      id="timing-input-delay-input"
-                      class="range-number-input"
-                      type="number"
-                      min="16"
-                      max="100"
-                      step="1"
-                      value="45"
-                    />
-                    <span class="range-unit">ms</span>
-                  </span>
-                </label>
-
-                <p id="timing-input-delay-tip" class="timing-control-tip">如果拐弯会歪或越跑越偏，先加 1 到 3ms 再测。</p>
-              </article>
-
-              <article class="timing-control-card">
-                <div class="timing-control-head">
-                  <div>
-                    <p class="timing-control-kicker">第二优先</p>
-                    <h3>按键保持</h3>
-                    <p class="timing-control-subtitle">技术名：buttonPressDuration</p>
-                  </div>
-                  <span id="timing-button-press-badge" class="timing-control-badge">推荐起点</span>
-                </div>
-
-                <p class="timing-control-copy">决定按键会按住多久，最像“力度旋钮”。A 漏按、漏步、少点时优先调它；太大时可能会变慢，甚至过冲。</p>
-
-                <label class="range-row timing-control-range">
-                  <span class="timing-range-label">
-                    <strong>当前值</strong>
-                    <small>建议从 65ms 起步</small>
-                  </span>
-                  <input id="timing-button-press-range" type="range" min="16" max="100" step="1" value="65" />
-                  <span class="range-number-group">
-                    <input
-                      id="timing-button-press-input"
-                      class="range-number-input"
-                      type="number"
-                      min="16"
-                      max="100"
-                      step="1"
-                      value="65"
-                    />
-                    <span class="range-unit">ms</span>
-                  </span>
-                </label>
-
-                <p id="timing-button-press-tip" class="timing-control-tip">如果 A 有时没画出来或少点，先加 1 到 3ms 再测。</p>
-              </article>
-            </div>
-
-            <div class="action-row">
-              <button id="timing-reset-button" class="ghost" type="button">恢复推荐默认值 45 / 65</button>
-            </div>
-
-            <div class="panel-head compact">
-              <h2>先做一个小动作</h2>
-              <p>先用小动作确认连接和参数。</p>
-            </div>
-
-            <p id="timing-status-hint" class="hint">请先选择串口，并确保手柄已经进入“已就绪”。</p>
-
-            <div class="controller-test-layout timing-quick-layout">
-              <div class="test-block">
-                <p class="block-title">方向</p>
-                <div class="dpad-grid">
-                  <button class="ghost dpad-up" data-timing-action="move-up">上</button>
-                  <button class="ghost dpad-left" data-timing-action="move-left">左</button>
-                  <div class="dpad-center dpad-label">移动</div>
-                  <button class="ghost dpad-right" data-timing-action="move-right">右</button>
-                  <button class="ghost dpad-down" data-timing-action="move-down">下</button>
-                </div>
-              </div>
-
-              <div class="test-block">
-                <p class="block-title">按钮</p>
-                <div class="button-grid timing-button-grid">
-                  <button class="ghost" data-timing-action="button-a">A</button>
-                  <button class="ghost" data-timing-action="button-b">B</button>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <div
-            class="layout-splitter layout-splitter-vertical timing-splitter-column"
-            data-layout-splitter
-            data-layout-id="timing"
-            data-layout-axis="x"
-            data-layout-index="0"
-            role="separator"
-            tabindex="0"
-            aria-orientation="vertical"
-            aria-label="调整 timing 控件和测试结果宽度"
-          ></div>
-
-          <section class="panel panel-timing-benchmark">
-            <div class="panel-head">
-              <h2>再选一个测试</h2>
-              <p>从快速检查到长程复现。</p>
-            </div>
-
-            <div class="timing-benchmark-grid">
-              <article class="timing-benchmark-option timing-benchmark-option-primary">
-                <div class="timing-benchmark-option-head">
-                  <span class="timing-guide-badge">推荐先跑</span>
-                  <h3>快速检查</h3>
-                </div>
-                <p>标准方圈。先看拐角、转向和明显漏笔。</p>
-                <p id="timing-benchmark-standard-summary" class="timing-benchmark-summary">约 9 秒 · 85 动作</p>
-                <button id="timing-benchmark-button" class="primary" type="button">运行标准方圈</button>
-              </article>
-
-              <article class="timing-benchmark-option">
-                <div class="timing-benchmark-option-head">
-                  <span class="timing-guide-badge">第二步</span>
-                  <h3>累计漂移检查</h3>
-                </div>
-                <p>长程方圈。更适合看长一点之后会不会越跑越歪。</p>
-                <p id="timing-benchmark-long-summary" class="timing-benchmark-summary">约 34 秒 · 313 动作</p>
-                <button id="timing-long-benchmark-button" class="ghost" type="button">运行长程方圈</button>
-              </article>
-
-              <article class="timing-benchmark-option timing-benchmark-option-warm">
-                <div class="timing-benchmark-option-head">
-                  <span class="timing-guide-badge">最后复现</span>
-                  <h3>真实长程复现</h3>
-                </div>
-                <p>以中心为基准的 6 行 x 240 点阵。最适合复现长直线、换行后才出现的慢性偏移。</p>
-                <p id="timing-benchmark-repro-summary" class="timing-benchmark-summary">约 5.5 分钟 · 2998 动作</p>
-                <button id="timing-repro-benchmark-button" class="ghost" type="button">运行 6 行 x 240</button>
-              </article>
-            </div>
-
-            <div class="panel-head compact">
-              <h2>本次结果</h2>
-              <p>显示耗时、理论值和设备反馈。</p>
-            </div>
-
-            <div id="timing-benchmark-card" class="firmware-status-card firmware-status-idle timing-benchmark-card">
-              <span id="timing-benchmark-pill" class="status-pill">未开始</span>
-              <strong id="timing-benchmark-title" class="status-title">等待开始测试</strong>
-              <p id="timing-benchmark-detail" class="status-detail">
+<section class="panel panel-timing-benchmark">
+<div class="panel-head">
+<h2>再选一个测试</h2>
+<p>从快速检查到长程复现。</p>
+</div>
+<div class="timing-benchmark-grid">
+<article class="timing-benchmark-option timing-benchmark-option-primary">
+<div class="timing-benchmark-option-head">
+<span class="timing-guide-badge">推荐先跑</span>
+<h3>快速检查</h3>
+</div>
+<p>标准方圈。先看拐角、转向和明显漏笔。</p>
+<p class="timing-benchmark-summary" id="timing-benchmark-standard-summary">约 9 秒 · 85 动作</p>
+<button class="primary" id="timing-benchmark-button" type="button">运行标准方圈</button>
+</article>
+<article class="timing-benchmark-option">
+<div class="timing-benchmark-option-head">
+<span class="timing-guide-badge">第二步</span>
+<h3>累计漂移检查</h3>
+</div>
+<p>长程方圈。更适合看长一点之后会不会越跑越歪。</p>
+<p class="timing-benchmark-summary" id="timing-benchmark-long-summary">约 34 秒 · 313 动作</p>
+<button class="ghost" id="timing-long-benchmark-button" type="button">运行长程方圈</button>
+</article>
+<article class="timing-benchmark-option timing-benchmark-option-warm">
+<div class="timing-benchmark-option-head">
+<span class="timing-guide-badge">最后复现</span>
+<h3>真实长程复现</h3>
+</div>
+<p>以中心为基准的 6 行 x 240 点阵。最适合复现长直线、换行后才出现的慢性偏移。</p>
+<p class="timing-benchmark-summary" id="timing-benchmark-repro-summary">约 5.5 分钟 · 2998 动作</p>
+<button class="ghost" id="timing-repro-benchmark-button" type="button">运行 6 行 x 240</button>
+</article>
+</div>
+<div class="panel-head compact">
+<h2>本次结果</h2>
+<p>显示耗时、理论值和设备反馈。</p>
+</div>
+<div class="firmware-status-card firmware-status-idle timing-benchmark-card" id="timing-benchmark-card">
+<span class="status-pill" id="timing-benchmark-pill">未开始</span>
+<strong class="status-title" id="timing-benchmark-title">等待开始测试</strong>
+<p class="status-detail" id="timing-benchmark-detail">
                 点任意一个测试后，这里会显示这组参数大概有多快、是否顺利跑完，以及设备最后一次返回了什么。
               </p>
+<dl class="firmware-meta-list">
+<div class="firmware-meta-row">
+<dt>这次参数</dt>
+<dd id="timing-benchmark-timing">按键保持 65ms · 稳定等待 45ms</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>实测总耗时</dt>
+<dd id="timing-benchmark-measured">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>理论时间</dt>
+<dd id="timing-benchmark-theoretical">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>平均每动作</dt>
+<dd id="timing-benchmark-average">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>设备反馈</dt>
+<dd id="timing-benchmark-device-summary">-</dd>
+</div>
+<div class="firmware-meta-row">
+<dt>更新时间</dt>
+<dd id="timing-benchmark-time">-</dd>
+</div>
+</dl>
+</div>
+</section>
 
-              <dl class="firmware-meta-list">
-                <div class="firmware-meta-row">
-                  <dt>这次参数</dt>
-                  <dd id="timing-benchmark-timing">按键保持 65ms · 稳定等待 45ms</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>实测总耗时</dt>
-                  <dd id="timing-benchmark-measured">-</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>理论时间</dt>
-                  <dd id="timing-benchmark-theoretical">-</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>平均每动作</dt>
-                  <dd id="timing-benchmark-average">-</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>设备反馈</dt>
-                  <dd id="timing-benchmark-device-summary">-</dd>
-                </div>
-                <div class="firmware-meta-row">
-                  <dt>更新时间</dt>
-                  <dd id="timing-benchmark-time">-</dd>
-                </div>
-              </dl>
-            </div>
-          </section>
 
-          <div
-            class="layout-splitter layout-splitter-horizontal timing-splitter-bottom"
-            data-layout-splitter
-            data-layout-id="timing"
-            data-layout-axis="y"
-            data-layout-index="1"
-            role="separator"
-            tabindex="0"
-            aria-orientation="horizontal"
-            aria-label="调整调试区域和日志高度"
-          ></div>
-
-          <section class="panel timing-log-panel">
-            <div class="panel-head">
-              <h2>设备返回日志</h2>
-              <p>设备原始返回内容。</p>
-            </div>
-
-            <div class="action-row slim log-toolbar">
-              <button id="timing-copy-log-button" class="ghost" type="button">复制日志</button>
-              <button id="timing-clear-log-button" class="ghost" type="button">清空日志</button>
-            </div>
-
-            <pre id="timing-log-output" class="log-output" data-empty-log="等待开始调试...">等待开始调试...</pre>
-          </section>
-        </main>
-      </section>
-          </div>
-        </section>
-      </div>
-
-      <footer class="statusbar" aria-label="状态栏">
-        <span id="statusbar-page">脚本生成</span>
-        <span id="statusbar-port">串口：未选择</span>
-        <span id="statusbar-controller">手柄：待连接</span>
-        <span id="statusbar-execution">绘制：未开始</span>
-        <span class="statusbar-license">GPL-3.0-or-later · 来源作者：惜羽拓麻镇</span>
-      </footer>
-    </div>
-
-    <script src="/vendor/i18next.min.js"></script>
-    <script src="/i18n.js"></script>
-    <script type="module" src="/app.js"></script>
-  </body>
+</main>
+</section>
+</div>
+</section>
+</div>
+<section aria-label="脚本与日志" class="console-drawer" id="console-drawer">
+<button aria-controls="console-content" aria-expanded="false" class="console-toggle" id="console-toggle-button" type="button"><span class="console-toggle-title">脚本与日志</span><span id="console-latest-summary">等待操作</span><span class="console-error-count" id="console-error-count">0</span><span aria-hidden="true" class="console-chevron">⌃</span></button>
+<div class="console-content" hidden="" id="console-content"><div aria-label="日志类型" class="console-tabs" role="tablist"><button aria-controls="console-panel-script" aria-selected="true" class="console-tab" data-console-tab="script" id="console-tab-script" role="tab" tabindex="0" type="button">绘图脚本</button><button aria-controls="console-panel-drawing" aria-selected="false" class="console-tab" data-console-tab="drawing" id="console-tab-drawing" role="tab" tabindex="-1" type="button">绘图日志</button><button aria-controls="console-panel-firmware" aria-selected="false" class="console-tab" data-console-tab="firmware" id="console-tab-firmware" role="tab" tabindex="-1" type="button">固件日志</button><button aria-controls="console-panel-controller" aria-selected="false" class="console-tab" data-console-tab="controller" id="console-tab-controller" role="tab" tabindex="-1" type="button">手柄日志</button><button aria-controls="console-panel-timing" aria-selected="false" class="console-tab" data-console-tab="timing" id="console-tab-timing" role="tab" tabindex="-1" type="button">测速日志</button></div><div class="console-panels"><section aria-labelledby="console-tab-script" class="console-panel" data-console-panel="script" id="console-panel-script" role="tabpanel">
+<div class="panel-head">
+<h2>脚本</h2>
+<p>生成后可直接发送或导出。</p>
+</div>
+<textarea class="code-block" id="commands-output" placeholder="生成后会在这里显示命令脚本" spellcheck="false"></textarea>
+<div class="action-row slim">
+<button class="ghost" disabled="" id="copy-button">复制脚本</button>
+<button class="ghost" disabled="" id="download-button">下载脚本</button>
+</div>
+</section><section aria-labelledby="console-tab-drawing" class="console-panel" data-console-panel="drawing" hidden="" id="console-panel-drawing" role="tabpanel">
+<div class="panel-head">
+<h2>执行日志</h2>
+<p>串口返回和执行状态。</p>
+</div>
+<div class="action-row slim log-toolbar">
+<button class="ghost" id="studio-copy-log-button" type="button">复制日志</button>
+<button class="ghost" id="studio-clear-log-button" type="button">清空日志</button>
+</div>
+<pre class="log-output" data-empty-log="等待生成命令..." id="log-output">等待生成命令...</pre>
+</section><section aria-labelledby="console-tab-firmware" class="console-panel" data-console-panel="firmware" hidden="" id="console-panel-firmware" role="tabpanel">
+<div class="panel-head">
+<h2>刷写日志</h2>
+<p>PlatformIO 输出。</p>
+</div>
+<div class="action-row slim log-toolbar">
+<button class="ghost" id="firmware-copy-log-button" type="button">复制日志</button>
+<button class="ghost" id="firmware-clear-log-button" type="button">清空日志</button>
+</div>
+<pre class="log-output" data-empty-log="等待刷入固件..." id="firmware-log-output">等待刷入固件...</pre>
+</section><section aria-labelledby="console-tab-controller" class="console-panel" data-console-panel="controller" hidden="" id="console-panel-controller" role="tabpanel">
+<div class="panel-head">
+<h2>测试日志</h2>
+<p>按钮测试和自定义命令返回。</p>
+</div>
+<div class="action-row slim log-toolbar">
+<button class="ghost" id="controller-copy-log-button" type="button">复制日志</button>
+<button class="ghost" id="controller-clear-log-button" type="button">清空日志</button>
+</div>
+<pre class="log-output" data-empty-log="等待开始测试..." id="controller-log-output">等待开始测试...</pre>
+</section><section aria-labelledby="console-tab-timing" class="console-panel" data-console-panel="timing" hidden="" id="console-panel-timing" role="tabpanel">
+<div class="panel-head">
+<h2>设备返回日志</h2>
+<p>设备原始返回内容。</p>
+</div>
+<div class="action-row slim log-toolbar">
+<button class="ghost" id="timing-copy-log-button" type="button">复制日志</button>
+<button class="ghost" id="timing-clear-log-button" type="button">清空日志</button>
+</div>
+<pre class="log-output" data-empty-log="等待开始调试..." id="timing-log-output">等待开始调试...</pre>
+</section></div></div>
+</section><footer aria-label="状态栏" class="statusbar">
+<span id="statusbar-page">脚本生成</span>
+<span id="statusbar-port">串口：未选择</span>
+<span id="statusbar-controller">手柄：待连接</span>
+<span id="statusbar-execution">绘制：未开始</span>
+<span class="statusbar-license">GPL-3.0-or-later · 来源作者：惜羽拓麻镇</span>
+</footer>
+</div>
+<script src="/vendor/i18next.min.js"></script>
+<script src="/i18n.js"></script>
+<script src="/flowGraph.js"></script><script src="/app.js" type="module"></script>
+<div class="image-drop-overlay" hidden="" id="image-drop-overlay"><div><strong>松手导入图片</strong><span>自动打开导图与调色，生成像素预览</span></div></div></body>
 </html>

@@ -8,7 +8,7 @@ import {
   rememberStudioColorCount,
   syncStudioColorCountState,
 } from "./studioColorCountState.js";
-import { deriveWorkflowState } from "./guidedWorkflow.js";
+import { deriveFlowState, normalizeFlowPage } from "./flowState.js";
 import { renderCharacterPreview } from "./characterComposer.js";
 
 document.documentElement.dataset.platform = window.friendMakerWindow?.platform ?? "browser";
@@ -117,7 +117,7 @@ const PANEL_LAYOUTS = {
 };
 
 const state = {
-  activePage: "studio",
+  activePage: "studio-design",
   imageDataUrl: null,
   imageSourceLabel: null,
   commands: [],
@@ -609,12 +609,10 @@ const TIMING_BENCHMARK_MODES = {
   },
 };
 
-const VALID_PAGE_NAMES = new Set(["studio", "firmware", "controller", "timing"]);
+const VALID_PAGE_NAMES = new Set(["studio-design", "studio-execute", "firmware", "controller", "timing"]);
 const PAGE_UI_COPY = {
-  studio: {
-    title: "脚本生成",
-    status: "导入图片，检查预览，然后开始绘制。",
-  },
+  "studio-design": { title: "导图与调色", status: "导入图片，检查预览，然后前往执行绘图。" },
+  "studio-execute": { title: "执行绘图", status: "确认手柄、素材与画布起点，开始绘制或恢复任务。" },
   firmware: {
     title: "刷入固件",
     status: "选择型号、环境和串口后刷入 ESP32 固件。",
@@ -1164,13 +1162,17 @@ els.thresholdRange.addEventListener("input", () => {
 
 [els.studioPortSelect, els.firmwarePortSelect, els.controllerPortSelect, els.timingPortSelect].forEach((select) => {
   select.addEventListener("change", () => {
+    if (state.selectedPortPath !== select.value) {
+      workflowState.startConfirmed = false;
+      sessionStorage.removeItem(WORKFLOW_START_CONFIRMED_KEY);
+      setControllerPendingStatus({ title: "等待连接手柄", detail: "串口已切换，请重新检查当前开发板的手柄连接。" });
+    }
     state.selectedPortPath = select.value;
     state.missingSelectedPortPath = null;
     renderPortSelects();
     syncStudioUi();
     syncFirmwareUi();
     syncControllerUi();
-    syncTimingLabUi();
     syncTimingLabUi();
   });
 });
@@ -1260,39 +1262,39 @@ els.controllerRefreshButton.addEventListener("click", async () => {
   });
 });
 
-els.imageInput.addEventListener("change", async (event) => {
-  const file = event.target.files?.[0];
-
-  if (!file) {
-    return;
+async function loadStudioImageFile(file) {
+  if (!file) return false;
+  if (state.studio.busy || isStudioExecutionActive()) {
+    appendLog(els.studioLogOutput, "请先结束当前绘图或生成任务，再导入新图片。");
+    return false;
   }
-
-  state.imageDataUrl = await readFileAsDataUrl(file);
-  state.studio.imageRevision += 1;
-  state.studio.generatedImageRevision = -1;
-  if (["idle", "completed"].includes(state.studio.execution.status)) {
+  if (!/^image\/(png|jpeg|webp|svg\+xml)$/i.test(file.type) && !/\.(png|jpe?g|webp|svg)$/i.test(file.name)) {
+    appendLog(els.studioLogOutput, "请选择 PNG、JPG、WebP 或 SVG 图片。");
+    return false;
+  }
+  try {
+    const dataUrl = await readFileAsDataUrl(file);
+    state.imageDataUrl = dataUrl;
+    state.studio.imageRevision += 1;
+    state.studio.generatedImageRevision = -1;
+    state.studio.generatedRequestKey = null;
     state.commands = [];
     state.studio.resumePlan = null;
-    state.studio.execution = {
-      ...state.studio.execution,
-      id: null,
-      status: "idle",
-      statusSince: null,
-      totalCommands: 0,
-      completedCommands: 0,
-      currentCommand: null,
-      startedAt: null,
-      finishedAt: null,
-      error: null,
-      lineCount: 0,
-      recoverySessionId: null,
-    };
+    state.imageSourceLabel = file.name;
+    els.fileLabel.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB`;
+    appendLog(els.studioLogOutput, `已载入图片：${file.name}`);
+    switchPage("studio-design");
+    syncStudioUi();
+    scheduleStudioPreviewRefresh({ immediate: true });
+    return true;
+  } catch (error) {
+    appendLog(els.studioLogOutput, `导入失败：${getErrorMessage(error)}`);
+    return false;
   }
-  state.imageSourceLabel = file.name;
-  els.fileLabel.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB`;
-  appendLog(els.studioLogOutput, `已载入图片：${file.name}`);
-  syncStudioUi();
-  scheduleStudioPreviewRefresh({ immediate: true });
+}
+
+els.imageInput.addEventListener("change", async (event) => {
+  await loadStudioImageFile(event.target.files?.[0]);
 });
 
 els.quickStartButton.addEventListener("click", async () => {
@@ -1613,6 +1615,7 @@ function buildStudioGeneratePayload() {
 
 async function requestStudioGeneration() {
   const requestSerial = ++studioGenerateRequestSerial;
+  const requestKey = currentStudioGenerationKey();
   const response = await fetch("/api/generate", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -1624,16 +1627,19 @@ async function requestStudioGeneration() {
     throw new Error(payload.error ?? "生成失败");
   }
 
-  if (requestSerial !== studioGenerateRequestSerial) {
+  if (requestSerial !== studioGenerateRequestSerial || requestKey !== currentStudioGenerationKey()) {
     return null;
   }
 
+  payload.requestKey = requestKey;
   return payload;
 }
 
 function applyGeneratedStudioPayload(payload) {
   state.commands = payload.commands;
   state.studio.generatedImageRevision = state.studio.imageRevision;
+  state.studio.generatedRequestKey = payload.requestKey;
+  state.studio.generatedStats = payload.stats;
   state.studio.resumePlan = payload.resumePlan ?? null;
   state.studio.usedColorIndexes = Array.isArray(payload.stats.usedColorIndexes)
     ? payload.stats.usedColorIndexes
@@ -1709,6 +1715,7 @@ function applyGeneratedStudioPayload(payload) {
   els.statRuntime.textContent = payload.stats.estimatedRuntimeLabel;
   void updatePreviewBounds(payload);
   renderOfficialPalettePreview();
+  syncWorkflowGraph();
 }
 
 function renderPreviewBounds(profile, imageBounds) {
@@ -1815,6 +1822,7 @@ function cancelStudioPreviewRefresh() {
 }
 
 function scheduleStudioPreviewRefresh(options = {}) {
+  syncStudioUi();
   if (
     !state.imageDataUrl ||
     state.studio.busy ||
@@ -1859,6 +1867,12 @@ async function refreshStudioPreview() {
 }
 
 async function executeStudioCommands({ logPrefix }) {
+  if (!hasCurrentDrawingPlan() || !workflowState.startConfirmed) {
+    switchPage("studio-execute");
+    appendLog(els.studioLogOutput, "请先更新预览并确认画布中心起点。");
+    return false;
+  }
+
   if (!state.commands.length) {
     appendLog(els.studioLogOutput, "没有可执行的命令。");
     return false;
@@ -2645,6 +2659,10 @@ function switchPage(pageName, options = {}) {
   const { updateHash = true, scrollToPage = true } = options;
   const nextPageName = normalizePageName(pageName);
   state.activePage = nextPageName;
+  if (nextPageName === "timing") flowPreferences.timingVisited = true;
+  if (["studio-design", "studio-execute"].includes(nextPageName) && options.autoCompact !== false) {
+    setFlowCompact(true);
+  }
 
   els.pageTabs.forEach((button) => {
     const isActive = button.dataset.pageTarget === nextPageName;
@@ -2667,6 +2685,8 @@ function switchPage(pageName, options = {}) {
 
   syncDesktopShellUi();
 
+  syncWorkflowGraph();
+
   if (scrollToPage) {
     const activePage = findPageElement(nextPageName);
     els.workspaceContent?.scrollTo?.({ left: 0, top: 0, behavior: "smooth" });
@@ -2685,11 +2705,11 @@ function findPageElement(pageName) {
 
 function normalizePageName(pageName) {
   const normalizedPageName = typeof pageName === "string" ? pageName.trim() : "";
-  return VALID_PAGE_NAMES.has(normalizedPageName) ? normalizedPageName : "studio";
+  return normalizeFlowPage(normalizedPageName);
 }
 
 function syncDesktopShellUi() {
-  const copy = PAGE_UI_COPY[state.activePage] ?? PAGE_UI_COPY.studio;
+  const copy = PAGE_UI_COPY[state.activePage] ?? PAGE_UI_COPY["studio-design"];
   const selectedPortLabel = state.selectedPortPath || "未选择";
   const portStatus = state.serialSession.connected
     ? `串口已连接：${selectedPortLabel}`
@@ -3050,6 +3070,7 @@ async function refreshRecoverySessions() {
 
     state.studio.recoverySessions = Array.isArray(payload.sessions) ? payload.sessions : [];
     renderRecoverySessions();
+    syncWorkflowGraph();
   } catch (error) {
     appendLog(els.studioLogOutput, `读取恢复任务失败：${getErrorMessage(error)}`);
   }
@@ -3578,97 +3599,8 @@ function syncCharacterComposer() {
 }
 
 function syncGuidedWorkflow() {
-  const workflow = deriveWorkflowState({
-    ready: state.controller.status.readyValue === true,
-    startConfirmed: workflowState.startConfirmed,
-    imageLoaded: Boolean(state.imageDataUrl),
-    planReady:
-      state.commands.length > 0 &&
-      state.studio.generatedImageRevision === state.studio.imageRevision,
-    executionStatus: state.studio.execution.status,
-  });
-  const number = String(workflow.activeIndex + 1).padStart(2, "0");
-  const copy = {
-    connect: {
-      title: "先确认手柄连接",
-      detail: "用 USB 将 ESP32 接到电脑，并让它连接到 Switch。打开手柄测试页，确认状态为“已就绪”后再继续。",
-      action: "打开手柄测试",
-      target: "connect",
-      summary: "第 1 步：连接开发板和 Switch 手柄。",
-    },
-    position: {
-      title: "核对游戏里的绘图起点",
-      detail: "固件没有在开始时将摇杆推到角落的自动校准。摇杆上电归中，脚本按画布中心定位；请先进入空白画布并确认光标在你想要的起点。",
-      action: "我已检查起点，继续",
-      target: "confirm-position",
-      summary: "第 2 步：检查游戏画布和绘图起点。",
-    },
-    image: {
-      title: "导入要绘制的图片",
-      detail: "选择 PNG、JPG、WebP 或 SVG。彩色任务建议先从结构简单的图片开始。也可以使用下方的脸型与发型实验预览。",
-      action: "选择图片",
-      target: "image",
-      summary: "第 3 步：导入图像并调整画布设置。",
-    },
-    preview: {
-      title: "生成预览并检查画面",
-      detail: "先预览像素尺寸、笔刷、颜色和绘制范围。确认 Switch 上仍处在预期画布后再开始发送。",
-      action: "生成预览",
-      target: "preview",
-      summary: "第 4 步：检查图片预览与绘图参数。",
-    },
-    draw: {
-      title: state.studio.execution.status === "completed" ? "绘制已完成" : "检查后开始绘制",
-      detail: state.studio.execution.status === "completed"
-        ? "任务已经执行完毕。你可以回到脚本生成继续修改图片，或再次开始。"
-        : `预览已就绪，当前绘图将发送到 ${state.selectedPortPath || "已选串口"}。开始后不要操作手柄或触碰画面。`,
-      action: state.studio.execution.status === "completed" ? "重新生成绘图" : "开始绘制",
-      target: "draw",
-      summary: state.studio.execution.status === "completed"
-        ? "绘制已完成。"
-        : "最后一步：确认预览后开始执行。",
-    },
-  }[workflow.activeStep];
-
-  els.workflowSummary.textContent = copy.summary;
-  els.workflowStepNumber.textContent = number;
-  els.workflowStepTitle.textContent = copy.title;
-  els.workflowStepDetail.textContent = copy.detail;
-  els.workflowStepAction.textContent = copy.action;
-  els.workflowStepAction.dataset.workflowAction = copy.target;
-  els.workflowStepAction.disabled = state.studio.busy || state.controller.busy || state.serialSession.busy;
-
-  els.workflowProgress.forEach((item, index) => {
-    const step = workflow.steps[index];
-    item.classList.toggle("is-complete", step.complete);
-    item.classList.toggle("is-active", step.active);
-    item.setAttribute("aria-current", step.active ? "step" : "false");
-  });
+  syncWorkflowGraph();
 }
-
-els.workflowStepAction.addEventListener("click", () => {
-  switch (els.workflowStepAction.dataset.workflowAction) {
-    case "connect":
-      switchPage("controller");
-      break;
-    case "confirm-position":
-      workflowState.startConfirmed = true;
-      sessionStorage.setItem(WORKFLOW_START_CONFIRMED_KEY, "true");
-      syncGuidedWorkflow();
-      break;
-    case "image":
-      els.imageInput.click();
-      break;
-    case "preview":
-      els.generateButton.click();
-      break;
-    case "draw":
-      els.quickStartButton.click();
-      break;
-    default:
-      break;
-  }
-});
 
 els.characterChoices.forEach((button) => {
   button.addEventListener("click", () => {
@@ -3960,7 +3892,7 @@ function syncStudioUi() {
   els.executeButton.disabled =
     state.studio.busy ||
     executionActive ||
-    state.commands.length === 0 ||
+    !hasCurrentDrawingPlan() ||
     !hasPort ||
     !controllerReady ||
     !workflowState.startConfirmed ||
@@ -4082,6 +4014,7 @@ function syncFirmwareUi() {
   els.firmwareFlashButton.disabled =
     state.firmware.busy || installing || !state.firmwareTooling.available || !selectedPortAvailable;
   renderFirmwareStatus();
+  syncWorkflowGraph();
 }
 
 function syncWindowsSerialDriverUi() {
@@ -4237,6 +4170,7 @@ function syncTimingLabUi() {
   }
 
   renderTimingBenchmarkResult();
+  syncWorkflowGraph();
 }
 
 function syncControllerUi() {
@@ -4258,6 +4192,7 @@ function syncControllerUi() {
   });
   els.controllerTimingHint.textContent = `当前动作测试会先套用 ${buildSharedTimingConfigCommand()}。`;
   renderSerialSessionStatus();
+  syncWorkflowGraph();
 }
 
 function setTimingLabBusy(isBusy) {
@@ -5420,12 +5355,225 @@ function loadImageElement(dataUrl) {
   });
 }
 
+const FLOW_COMPACT_KEY = "friendmaker.flowCompact.v1";
+const FLOW_FIRMWARE_SKIP_KEY = "friendmaker.firmwareSkipped.v1";
+const flowPreferences = {
+  compact: localStorage.getItem(FLOW_COMPACT_KEY) === "1",
+  firmwareSkipped: localStorage.getItem(FLOW_FIRMWARE_SKIP_KEY) === "1",
+  timingVisited: false,
+};
+let flowInitialized = false;
+let flowRenderQueued = false;
+
+function hasCurrentDrawingPlan() {
+  return Boolean(state.imageDataUrl) && state.commands.length > 0 &&
+    state.studio.generatedImageRevision === state.studio.imageRevision &&
+    state.studio.generatedRequestKey === currentStudioGenerationKey();
+}
+
+function currentStudioGenerationKey() {
+  const { imageDataUrl, ...settings } = buildStudioGeneratePayload();
+  return JSON.stringify({ imageRevision: state.studio.imageRevision, ...settings });
+}
+
+function deriveWorkflowState() {
+  return deriveFlowState(state, {
+    ...flowPreferences,
+    planCurrent: hasCurrentDrawingPlan(),
+    runtimeLabel: state.studio.generatedStats?.estimatedRuntimeLabel,
+  });
+}
+
+function setFlowCompact(compact) {
+  flowPreferences.compact = Boolean(compact);
+  localStorage.setItem(FLOW_COMPACT_KEY, compact ? "1" : "0");
+  syncWorkflowGraph();
+}
+
+function syncWorkflowGraph() {
+  if (!flowInitialized || flowRenderQueued) return;
+  flowRenderQueued = true;
+  requestAnimationFrame(() => {
+    flowRenderQueued = false;
+    const workflow = deriveWorkflowState();
+    const t = translateUiText;
+    const translatedNodes = workflow.nodes.map((node) => ({
+      ...node,
+      title: t(node.title), badgeText: t(node.badgeText),
+      summaryText: t(node.summaryText), skipText: t(node.skipText),
+      recoveryText: `${t("断点续画")} · ${node.recoveryCount ?? 0}`,
+      previewUrl: node.id === "studio-design" && workflow.validPlan ? els.previewImage.getAttribute("src") : null,
+    }));
+    const designNode = translatedNodes.find((node) => node.id === "studio-design");
+    if (workflow.validPlan && state.studio.generatedStats) {
+      designNode.summaryText = `${state.studio.canvasSize} × ${state.studio.canvasSize} · ${state.studio.generatedStats.usedColorIndexes?.length ?? 0} ${t("颜色")} · ${state.studio.generatedStats.totalPixels} ${t("像素")}`;
+    }
+    window.FriendMakerFlowGraph.render({ ...workflow, nodes: translatedNodes });
+    const toggle = document.getElementById("workflow-toggle-compact-button");
+    toggle.textContent = t(workflow.compact ? "展开流程图" : "收起流程图");
+    toggle.setAttribute("aria-expanded", String(!workflow.compact));
+    document.getElementById("workflow-next-hint").textContent = t(
+      workflow.active ? "绘图任务进行中，可在执行页暂停或保存恢复点。" :
+      !state.imageDataUrl ? "随时导入图片，准备好后连接手柄。" :
+      !workflow.validPlan ? "调整图片后，请先更新预览。" :
+      !workflow.ready ? "预览已就绪，连接手柄后即可绘图。" : "前置条件已满足，请确认画布中心后开始绘制。"
+    );
+
+    const readiness = document.getElementById("execute-readiness-bar");
+    const items = [
+      { ready: workflow.ready, text: workflow.ready ? "硬件：手柄已就绪" : "硬件：需要连接手柄", page: "controller", action: "前往连接手柄" },
+      { ready: workflow.validPlan, text: workflow.validPlan ? "素材：绘图指令已生成" : "素材：需要生成当前预览", page: "studio-design", action: "前往导图与调色" },
+    ];
+    items.forEach((item, i) => {
+      let row = readiness.children[i];
+      if (!row) {
+        row = document.createElement("div");
+        row.className = "readiness-item";
+        row.append(document.createElement("span"));
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "ghost";
+        row.append(button); readiness.append(row);
+      }
+      row.classList.toggle("is-ready", item.ready);
+      row.firstElementChild.textContent = t(item.text);
+      const button = row.lastElementChild;
+      button.hidden = item.ready;
+      button.textContent = t(item.action);
+      button.dataset.flowJump = item.page;
+    });
+
+    const origin = document.getElementById("execute-origin-confirmed");
+    origin.checked = workflowState.startConfirmed;
+    origin.disabled = workflow.active || state.studio.busy;
+    const designCTA = document.getElementById("design-to-execute-button");
+    designCTA.disabled = workflow.active || state.studio.busy || !state.imageDataUrl;
+    document.getElementById("design-generate-button").disabled = els.generateButton.disabled || !state.imageDataUrl;
+    document.getElementById("execute-runtime").textContent = state.studio.generatedStats?.estimatedRuntimeLabel || "—";
+    document.getElementById("execute-command-count").textContent = String(state.commands.length);
+    const image = document.getElementById("execute-preview-image");
+    const previewAvailable = els.previewImage.classList.contains("visible");
+    if (previewAvailable && image.getAttribute("src") !== els.previewImage.getAttribute("src")) image.src = els.previewImage.src;
+    image.hidden = !previewAvailable;
+    document.getElementById("execute-preview-empty").hidden = previewAvailable;
+  });
+}
+
+function initializeFlowWorkbench() {
+  window.FriendMakerFlowGraph.init({
+    containerEl: document.getElementById("workflow-graph-canvas"),
+    onSelectNode: (id) => switchPage(id),
+    onToggleSkipFirmware: () => {
+      flowPreferences.firmwareSkipped = !flowPreferences.firmwareSkipped;
+      localStorage.setItem(FLOW_FIRMWARE_SKIP_KEY, flowPreferences.firmwareSkipped ? "1" : "0");
+      syncWorkflowGraph();
+    },
+    onToggleCompact: setFlowCompact,
+  });
+  flowInitialized = true;
+  document.getElementById("workflow-toggle-compact-button").addEventListener("click", () => setFlowCompact(!flowPreferences.compact));
+  document.getElementById("execute-readiness-bar").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-flow-jump]");
+    if (button) switchPage(button.dataset.flowJump);
+  });
+  document.getElementById("execute-origin-confirmed").addEventListener("change", (event) => {
+    workflowState.startConfirmed = event.target.checked;
+    sessionStorage.setItem(WORKFLOW_START_CONFIRMED_KEY, String(workflowState.startConfirmed));
+    syncStudioUi();
+  });
+  document.getElementById("design-generate-button").addEventListener("click", () => els.generateButton.click());
+  document.getElementById("design-to-execute-button").addEventListener("click", async () => {
+    if (!hasCurrentDrawingPlan()) {
+      const generated = await generateStudioCommands({ logPrefix: "正在准备绘图预览..." });
+      if (!generated) return;
+    }
+    switchPage("studio-execute");
+  });
+  initializeConsoleDrawer();
+  initializeImageDrop();
+  syncWorkflowGraph();
+}
+
+function initializeConsoleDrawer() {
+  const drawer = document.getElementById("console-drawer");
+  const toggle = document.getElementById("console-toggle-button");
+  const content = document.getElementById("console-content");
+  const tabs = [...drawer.querySelectorAll("[data-console-tab]")];
+  const panels = [...drawer.querySelectorAll("[data-console-panel]")];
+  toggle.addEventListener("click", () => {
+    const open = drawer.classList.toggle("is-open");
+    toggle.setAttribute("aria-expanded", String(open));
+    content.hidden = !open;
+  });
+  function selectTab(tab) {
+    tabs.forEach((item) => {
+      const selected = item === tab;
+      item.setAttribute("aria-selected", String(selected));
+      item.tabIndex = selected ? 0 : -1;
+    });
+    panels.forEach((panel) => { panel.hidden = panel.dataset.consolePanel !== tab.dataset.consoleTab; });
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      const next = event.key === "ArrowRight" ? (i + 1) % tabs.length : event.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
+      if (next < 0) return;
+      event.preventDefault(); selectTab(tabs[next]); tabs[next].focus();
+    });
+  });
+  const logs = [els.studioLogOutput, els.firmwareLogOutput, els.controllerLogOutput, els.timingLogOutput];
+  const latest = new Map();
+  function updateSummary(changedLog) {
+    if (changedLog) latest.set(changedLog, Date.now());
+    const current = [...logs].sort((a, b) => (latest.get(b) || 0) - (latest.get(a) || 0))[0];
+    const lines = (current.textContent || "").trim().split("\n");
+    document.getElementById("console-latest-summary").textContent = lines.at(-1) || translateUiText("等待操作");
+    const count = logs.reduce((total, log) => total + (log.textContent.match(/(?:^|\n).*?(?:\bERR\b|\bERROR\b|失败|异常)/g)?.length || 0), 0);
+    const badge = document.getElementById("console-error-count");
+    badge.textContent = String(count); badge.classList.toggle("has-errors", count > 0);
+  }
+  logs.forEach((log) => new MutationObserver(() => updateSummary(log)).observe(log, { childList: true, characterData: true, subtree: true }));
+  updateSummary();
+}
+
+function initializeImageDrop() {
+  const overlay = document.getElementById("image-drop-overlay");
+  let dragDepth = 0;
+  const isFileDrag = (event) => [...(event.dataTransfer?.types || [])].includes("Files");
+  window.addEventListener("dragenter", (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault(); dragDepth += 1; overlay.hidden = false;
+    document.getElementById("workflow-graph-canvas").classList.add("is-image-dragging");
+  });
+  window.addEventListener("dragover", (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault(); event.dataTransfer.dropEffect = "copy";
+  });
+  function clearDrag() {
+    dragDepth = 0; overlay.hidden = true;
+    document.getElementById("workflow-graph-canvas").classList.remove("is-image-dragging");
+  }
+  window.addEventListener("dragleave", (event) => {
+    if (!isFileDrag(event)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) clearDrag();
+  });
+  window.addEventListener("drop", async (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault(); clearDrag();
+    await loadStudioImageFile(event.dataTransfer.files?.[0]);
+  });
+  window.addEventListener("blur", clearDrag);
+}
+
+
 async function init() {
+  initializeFlowWorkbench();
   initializePanelLayoutSplitters();
   const initialPageName = normalizePageName(window.location.hash.slice(1));
   switchPage(initialPageName, {
     updateHash: window.location.hash.length > 0,
     scrollToPage: window.location.hash.length > 0,
+    autoCompact: false,
   });
   loadSharedTiming();
   state.studio.canvasSize = Number(els.sizeSelect.value || state.studio.canvasSize);
@@ -5469,7 +5617,10 @@ async function init() {
   }
 }
 
-window.FriendMakerI18n?.onLanguageChanged?.(() => refreshLogsForLanguage());
+window.FriendMakerI18n?.onLanguageChanged?.(() => {
+  refreshLogsForLanguage();
+  syncWorkflowGraph();
+});
 
 async function startApp() {
   try {

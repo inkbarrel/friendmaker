@@ -53,12 +53,12 @@ test("desktop shell exposes five guided actions and marks character preview as e
   assert.match(html, /id="workflow-step-action"/u);
   assert.match(html, /id="character-preview"/u);
   assert.match(html, /不会进入绘图脚本/u);
-  assert.match(app, /固件没有在开始时将摇杆推到角落的自动校准/u);
+  assert.match(html, /不会自动推摇杆到角落校准/u);
   assert.match(app, /workflowState\.face = button\.dataset\.characterFace/u);
   assert.match(app, /workflowState\.hair = button\.dataset\.characterHair/u);
   assert.match(app, /workflowState\.startConfirmed[\s\S]*unsupportedSelectedBrush/u);
   assert.match(app, /state\.studio\.generatedImageRevision\s*=\s*state\.studio\.imageRevision/u);
-  assert.match(app, /sessionStorage\.setItem\(WORKFLOW_START_CONFIRMED_KEY, "true"\)/u);
+  assert.match(app, /sessionStorage\.setItem\(WORKFLOW_START_CONFIRMED_KEY, String\(workflowState\.startConfirmed\)\)/u);
 });
 
 test("mobile layout removes desktop minimum width and adds safe-area navigation", async () => {

@@ -393,3 +393,50 @@ Small (48px) squircle illustrations at the top of each functional section, using
 - Don't hide hardware connection status behind navigation
 - Don't use emoji as icons; use Lucide Icons consistently
 - Don't sacrifice information density for decoration — warmth comes from color and shape, not spacing
+
+## Flowchart Workbench
+
+The workflow is the primary navigation. Five accessible node buttons replace the fixed sidebar:
+Firmware → Controller → Draw, with Timing as an optional bypass and Image & colors as an independent input to Draw.
+Image design is always available without hardware. An open serial port is not proof of Bluetooth readiness.
+Drawing requires the actual controller-ready flag, a current generated plan, and an explicit canvas-center check.
+
+The first visit shows the expanded topology. SVG Bézier paths follow the measured HTML card bounds via
+ResizeObserver and a scheduled animation frame. Main links turn solid green only when their prerequisites
+are satisfied; timing bypass links stay dashed. Streaming animation reflects running work, not readiness.
+The graph automatically compacts when the user enters design or execution, and its expand/collapse button
+always remains available. Compact preference uses `friendmaker.flowCompact.v1`; firmware skip uses
+`friendmaker.firmwareSkipped.v1`. Skipping firmware records a user choice, not a detected firmware version.
+
+| Token | Value | Meaning |
+| --- | --- | --- |
+| `--flow-canvas-bg` | `#F4ECDA` | Cream dot-grid surface (16px spacing) |
+| `--flow-node-bg` | `#FFFDF7` | Rounded node card surface |
+| `--flow-node-active-ring` | `rgba(46,123,78,.22)` | Selected node outline |
+| `--flow-state-ready` | `#2E7B4E` | Ready or completed |
+| `--flow-state-working` | `#D98A2B` | Flashing, pairing, generating, or executing |
+| `--flow-state-optional` | `#5B9A8B` | Optional setup or tuning |
+| `--flow-state-blocked` | `#B8A994` | Waiting for prerequisites |
+| `--flow-state-error` | `#C84B31` | Failed work or unhealthy connection |
+| `--flow-edge-idle` | `#D6C8AE` | Inactive dashed connection |
+| `--flow-edge-active` | `#2E7B4E` | Satisfied prerequisite |
+
+Status text uses darker equivalents where needed for contrast. Status is conveyed by text as well as color.
+Respect `prefers-reduced-motion` for node pulses, path animation, hover transitions, and drawer expansion.
+Keyboard focus is visible on all node buttons, skip actions, accordions, and console tabs.
+
+The desktop design view allocates approximately 65% of the content width to the preview, with a 35%
+parameter column. Three native details groups hold image/template, brush/color, and advanced placement
+controls. The experimental face/hair preview stays inside the image group and is not exported as drawing commands.
+Execution has two explicit readiness checks, a preview thumbnail, task metrics, canvas-center confirmation,
+playback controls, and the independent recovery branch.
+
+The bottom console is a 34px collapsed rail and a 260px expanded drawer. It preserves the original script
+and log IDs and copy/clear controls, with tabs for script, drawing, firmware, controller, and timing.
+Arrow keys, Home, and End navigate the console tab list. Hidden tabs use the native hidden attribute.
+The rail reports the latest log line and counts visible log errors; it does not send device commands.
+
+Below 760px, the parameter groups and preview stack, execution becomes one column, and compact flow nodes
+scroll horizontally. There is no fixed desktop minimum width or bottom navigation covering content.
+Keep the console above the safe area. Test 390px phones, 1280×800, and 1440×900 in both languages.
+The same HTML/CSS/JS runs in the browser and Electron; no backend endpoint or build framework is required.
