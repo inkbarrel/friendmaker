@@ -1,6 +1,6 @@
 const WORKFLOW_STEPS = [
   { id: "connect", title: "连接手柄" },
-  { id: "position", title: "确认起点" },
+  { id: "position", title: "校准起点" },
   { id: "image", title: "选择图片" },
   { id: "preview", title: "检查预览" },
   { id: "draw", title: "开始绘制" },

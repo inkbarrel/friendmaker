@@ -10,6 +10,7 @@ import {
 } from "./studioColorCountState.js";
 import { deriveFlowState, normalizeFlowPage } from "./flowState.js";
 import { renderCharacterPreview } from "./characterComposer.js";
+import { buildCanvasCalibrationCommands } from "./canvasCalibration.js";
 
 document.documentElement.dataset.platform = window.friendMakerWindow?.platform ?? "browser";
 
@@ -38,11 +39,13 @@ const STUDIO_PREVIEW_COLUMN_MIN_PX = 300;
 const RECENTER_DIAGNOSTIC_INPUT_CONFIG_COMMAND = "CFG INPUT 65 45 1800";
 const RECENTER_DIAGNOSTIC_STICK_LEFT_COMMAND = "STICK -1 0 2000";
 const RECENTER_DIAGNOSTIC_STICK_UP_COMMAND = "STICK 0 -1 2000";
-const WORKFLOW_START_CONFIRMED_KEY = "friend-maker.workflow-start-confirmed.v1";
 const CHARACTER_PREFS_KEY = "friend-maker.character-prefs.v1";
 
 const workflowState = {
-  startConfirmed: sessionStorage.getItem(WORKFLOW_START_CONFIRMED_KEY) === "true",
+  startConfirmed: false,
+  calibrationKey: null,
+  positionVerified: false,
+  calibrationRunning: false,
   face: "round",
   hair: "fringe",
   hairColor: "#574237",
@@ -1164,7 +1167,9 @@ els.thresholdRange.addEventListener("input", () => {
   select.addEventListener("change", () => {
     if (state.selectedPortPath !== select.value) {
       workflowState.startConfirmed = false;
-      sessionStorage.removeItem(WORKFLOW_START_CONFIRMED_KEY);
+      workflowState.calibrationKey = null;
+      workflowState.positionVerified = false;
+      document.getElementById("execute-calibration-status").textContent = "串口已更换，需要重新校准并确认光标位置。";
       setControllerPendingStatus({ title: "等待连接手柄", detail: "串口已切换，请重新检查当前开发板的手柄连接。" });
     }
     state.selectedPortPath = select.value;
@@ -4266,6 +4271,13 @@ async function runTimedSerialCommands({
   setBusy,
   successLabel,
 }) {
+  if (workflowState.calibrationKey && commands.some((command) => command.trim() !== "I")) {
+    workflowState.calibrationKey = null;
+    workflowState.positionVerified = false;
+    workflowState.startConfirmed = false;
+    document.getElementById("execute-calibration-status").textContent = "手柄执行了其他动作，请重新校准并确认光标位置。";
+    syncStudioUi();
+  }
   if (!state.selectedPortPath) {
     appendLog(logTarget, "请先选择一个串口设备。");
     return null;
@@ -5442,9 +5454,16 @@ function syncWorkflowGraph() {
       button.dataset.flowJump = item.page;
     });
 
-    const origin = document.getElementById("execute-origin-confirmed");
-    origin.checked = workflowState.startConfirmed;
-    origin.disabled = workflow.active || state.studio.busy;
+    const calibrationMatches = workflowState.calibrationKey === getCanvasCalibrationKey();
+    if (!calibrationMatches) workflowState.positionVerified = false;
+    workflowState.startConfirmed = calibrationMatches && workflowState.positionVerified;
+    if (workflowState.calibrationKey && !calibrationMatches && !workflowState.calibrationRunning) {
+      document.getElementById("execute-calibration-status").textContent = "串口、画布、笔刷或输入时序已变化，请重新校准。";
+    }
+    const calibrationButton = document.getElementById("execute-calibration-button");
+    calibrationButton.disabled = workflowState.calibrationRunning || workflow.active || state.studio.busy || state.serialSession.busy;
+    calibrationButton.textContent = calibrationMatches ? "重新校准" : "开始无落笔校准";
+    document.getElementById("execute-calibration-confirm").disabled = !calibrationMatches || workflowState.calibrationRunning || workflow.active || state.studio.busy || state.serialSession.busy;
     const designCTA = document.getElementById("design-to-execute-button");
     designCTA.disabled = workflow.active || state.studio.busy || !state.imageDataUrl;
     document.getElementById("design-generate-button").disabled = els.generateButton.disabled || !state.imageDataUrl;
@@ -5475,9 +5494,12 @@ function initializeFlowWorkbench() {
     const button = event.target.closest("[data-flow-jump]");
     if (button) switchPage(button.dataset.flowJump);
   });
-  document.getElementById("execute-origin-confirmed").addEventListener("change", (event) => {
-    workflowState.startConfirmed = event.target.checked;
-    sessionStorage.setItem(WORKFLOW_START_CONFIRMED_KEY, String(workflowState.startConfirmed));
+  document.getElementById("execute-calibration-button").addEventListener("click", runCanvasCalibration);
+  document.getElementById("execute-calibration-confirm").addEventListener("click", () => {
+    if (workflowState.calibrationKey !== getCanvasCalibrationKey()) return;
+    workflowState.positionVerified = true;
+    workflowState.startConfirmed = true;
+    document.getElementById("execute-calibration-status").textContent = "已确认：光标已在画布中心，当前绘图配置可以开始执行。";
     syncStudioUi();
   });
   document.getElementById("design-generate-button").addEventListener("click", () => els.generateButton.click());
@@ -5491,6 +5513,68 @@ function initializeFlowWorkbench() {
   initializeConsoleDrawer();
   initializeImageDrop();
   syncWorkflowGraph();
+}
+
+function getCanvasCalibrationKey() {
+  return JSON.stringify({
+    port: state.selectedPortPath,
+    canvas: state.studio.canvasSize,
+    brushSize: state.studio.brushSize,
+    brushShape: normalizeBrushShapeValue(state.studio.brushShape),
+    inputDelay: state.sharedTiming.inputDelay,
+    buttonPressDuration: state.sharedTiming.buttonPressDuration,
+  });
+}
+
+async function runCanvasCalibration() {
+  const status = document.getElementById("execute-calibration-status");
+  const button = document.getElementById("execute-calibration-button");
+  if (workflowState.calibrationRunning || state.studio.busy || state.serialSession.busy || isStudioExecutionActive()) return;
+  if (!state.selectedPortPath || !isControllerReadyForStudio()) {
+    status.textContent = "请先选择串口并完成手柄连接。";
+    return;
+  }
+  if (state.studio.canvasSize !== 256 || normalizeBrushShapeValue(state.studio.brushShape) !== "square") {
+    status.textContent = "当前仅支持 256×256 画布和方形笔刷的校准。";
+    return;
+  }
+  if (state.studio.recoverySessions.some((session) => session.status !== "completed")) {
+    status.textContent = "存在可恢复的绘图任务。请先完成或放弃恢复任务，再校准。";
+    return;
+  }
+  if (!confirmUi("将通过方向键把光标推向左上边界，再回到中心。请确认 Switch 当前显示的是目标游戏的绘图画布；校准不落笔，但会移动画布光标。继续吗？")) return;
+
+  workflowState.calibrationRunning = true;
+  workflowState.startConfirmed = false;
+  workflowState.calibrationKey = null;
+  workflowState.positionVerified = false;
+  button.disabled = true;
+  status.textContent = "正在选择目标笔刷并归位（不会在画布上落笔）…";
+  syncWorkflowGraph();
+
+  try {
+    const commands = buildCanvasCalibrationCommands({
+      canvasSize: state.studio.canvasSize,
+      brushSize: state.studio.brushSize,
+      brushShape: normalizeBrushShapeValue(state.studio.brushShape),
+    });
+    const centerCommand = commands.at(-1);
+    const payload = await runControllerCommands(commands, "画布中心自动校准");
+    if (!payload) throw new Error("串口命令未能完整执行");
+    workflowState.calibrationKey = getCanvasCalibrationKey();
+    workflowState.positionVerified = false;
+    workflowState.startConfirmed = false;
+    status.textContent = `校准命令已完成（${centerCommand}）。请目视检查光标；确认位于画布中心后，点击“确认光标已在中心”。`;
+  } catch (error) {
+    workflowState.calibrationKey = null;
+    workflowState.positionVerified = false;
+    workflowState.startConfirmed = false;
+    status.textContent = `校准未完成：${getErrorMessage(error)}。请检查连接和游戏画布，再重新校准。`;
+  } finally {
+    workflowState.calibrationRunning = false;
+    button.disabled = false;
+    syncStudioUi();
+  }
 }
 
 function initializeConsoleDrawer() {

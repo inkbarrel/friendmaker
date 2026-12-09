@@ -2481,3 +2481,50 @@ input[type="range"] {
     animation-iteration-count: 1 !important;
   }
 }
+.calibration-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 0.42fr);
+  gap: 18px;
+  align-items: center;
+}
+
+.calibration-card h3 {
+  margin: 4px 0 8px;
+}
+
+.calibration-card p {
+  margin: 6px 0;
+  line-height: 1.55;
+}
+
+.calibration-caveat {
+  padding: 10px 12px;
+  border: 1px solid var(--warning-border, #e2c987);
+  border-radius: 10px;
+  background: var(--warning-soft, #fff8e7);
+}
+
+.calibration-actions {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.calibration-actions .primary {
+  min-height: 42px;
+}
+
+@media (max-width: 760px) {
+  .calibration-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .calibration-actions {
+    width: 100%;
+  }
+
+  .calibration-actions .primary {
+    width: 100%;
+  }
+}

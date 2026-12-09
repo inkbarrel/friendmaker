@@ -399,7 +399,7 @@ Small (48px) squircle illustrations at the top of each functional section, using
 The workflow is the primary navigation. Five accessible node buttons replace the fixed sidebar:
 Firmware → Controller → Draw, with Timing as an optional bypass and Image & colors as an independent input to Draw.
 Image design is always available without hardware. An open serial port is not proof of Bluetooth readiness.
-Drawing requires the actual controller-ready flag, a current generated plan, and an explicit canvas-center check.
+Drawing requires the actual controller-ready flag, a current generated plan, and a successful in-session canvas calibration for the current port, canvas, brush, and input timing.
 
 The first visit shows the expanded topology. SVG Bézier paths follow the measured HTML card bounds via
 ResizeObserver and a scheduled animation frame. Main links turn solid green only when their prerequisites
@@ -428,8 +428,10 @@ Keyboard focus is visible on all node buttons, skip actions, accordions, and con
 The desktop design view allocates approximately 65% of the content width to the preview, with a 35%
 parameter column. Three native details groups hold image/template, brush/color, and advanced placement
 controls. The experimental face/hair preview stays inside the image group and is not exported as drawing commands.
-Execution has two explicit readiness checks, a preview thumbnail, task metrics, canvas-center confirmation,
-playback controls, and the independent recovery branch.
+Execution has two explicit readiness checks, a preview thumbnail, task metrics, an experimental no-draw
+edge-homing calibration, playback controls, and the independent recovery branch. The calibration assumes
+the game clamps cursor movement at canvas edges; the controller cannot read cursor coordinates, so the UI
+requires visual confirmation before unlocking drawing and labels the assumption clearly.
 
 The bottom console is a 34px collapsed rail and a 260px expanded drawer. It preserves the original script
 and log IDs and copy/clear controls, with tabs for script, drawing, firmware, controller, and timing.

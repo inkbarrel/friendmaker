@@ -419,7 +419,7 @@
 <main class="execute-workbench">
 <section class="panel execution-control-panel">
 <div class="execution-overview"><div class="execution-thumbnail"><img alt="当前绘图预览" hidden="" id="execute-preview-image"/><span id="execute-preview-empty">等待图片预览</span></div><div class="execution-key-metrics"><span class="flow-eyebrow">DRAWING SESSION</span><h2>执行绘图</h2><p>确认画布后，将指令发送到 Switch。</p><dl><div><dt>预计耗时</dt><dd id="execute-runtime">—</dd></div><div><dt>指令数</dt><dd id="execute-command-count">0</dd></div></dl></div></div>
-<section class="origin-check-card"><h3>开始前，确认画布中心</h3><p>普通绘图默认从画布中心起步，不会自动推摇杆到角落校准。请重新进入游戏绘图页、缩放到预期比例，并将光标留在画布中心；官方色模式保留默认 9 个色槽。</p><label><input id="execute-origin-confirmed" type="checkbox"/><span>我已确认游戏画布与中心起点</span></label></section>
+<section class="origin-check-card calibration-card"><div><span class="flow-eyebrow">POSITION SETUP</span><h3>自动归位到画布中心</h3><p>请先在 Switch 打开目标游戏的空白绘图画布，并确认手柄已连接。校准会先自动切换到当前配置的方形笔刷，再向左上边界归位并回到中心；不会在画布上落笔。</p><p class="calibration-caveat"><strong>实验性校准：</strong>ESP32 无法读取游戏光标坐标。该方法依赖画布边界会阻止光标继续移动；如果边界不会钳制光标，请勿继续绘图。校准耗时取决于笔刷大小和输入速度。</p></div><div class="calibration-actions"><p aria-live="polite" id="execute-calibration-status">尚未校准。开始前请确认当前确实位于绘图画布。</p><button class="primary" id="execute-calibration-button" type="button">开始无落笔校准</button><button class="ghost" disabled id="execute-calibration-confirm" type="button">确认光标已在中心</button></div></section>
 <div class="execution-controls" id="execution-controls"><div class="execution-box">
 <div class="panel-head compact">
 <h2>执行</h2>
@@ -481,7 +481,7 @@
 </div>
 <ol aria-label="绘图步骤" class="workflow-progress" id="workflow-progress">
 <li data-workflow-progress="connect"><span>01</span>连接手柄</li>
-<li data-workflow-progress="position"><span>02</span>确认起点</li>
+<li data-workflow-progress="position"><span>02</span>校准起点</li>
 <li data-workflow-progress="image"><span>03</span>选择图片</li>
 <li data-workflow-progress="preview"><span>04</span>检查预览</li>
 <li data-workflow-progress="draw"><span>05</span>开始绘制</li>
