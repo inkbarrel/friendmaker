@@ -49,6 +49,10 @@ const TEMPLATE_CATEGORY_LABELS_EN = {
 };
 
 const TRANSLATIONS_EN = {
+  "正在生成预览…": "Generating preview…",
+  "正在生成预览与绘图指令…": "Generating preview and drawing plan…",
+  "正在显示预览…": "Displaying preview…",
+  "官方色模式：请保持游戏右侧 9 个默认色槽。": "Official palette: keep the 9 default color slots in the game.",
   "绘图工作流": "Drawing workflow",
   "固件准备": "Firmware setup",
   "手柄连接": "Controller connection",
@@ -694,6 +698,7 @@ const TRANSLATIONS_EN = {
 };
 
 const DYNAMIC_PATTERNS = [
+  [/^仍在生成，已等待 (\d+) 秒$/u, "Still generating · $1 s elapsed"],
   [/^(\d+) 像素$/u, "$1 px"],
   [/^(\d+) 格$/u, "$1 step"],
   [/^(\d+) 色$/u, "$1 colors"],

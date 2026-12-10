@@ -529,6 +529,7 @@ let controllerStatusTimeoutRecoveryAttempted = false;
 let studioPreviewRefreshTimer = null;
 let studioGenerateRequestSerial = 0;
 let studioPreviewBoundsRequestSerial = 0;
+let studioPreviewProgressTimer = null;
 const studioTemplateOverlayCache = new Map();
 const CONTROLLER_STATUS_POLL_INTERVAL_MS = 1_000;
 const CONTROLLER_STATUS_POLL_WINDOW_MS = 45_000;
@@ -1558,6 +1559,7 @@ async function loadDrawingTemplates() {
 }
 
 async function generateStudioCommands({ logPrefix }) {
+  if (state.studio.busy || isStudioExecutionActive()) return false;
   if (!state.imageDataUrl) {
     appendLog(els.studioLogOutput, "请先选择图片。");
     return false;
@@ -1565,6 +1567,7 @@ async function generateStudioCommands({ logPrefix }) {
 
   cancelStudioPreviewRefresh();
   setStudioBusy(true);
+  startStudioPreviewProgress();
   appendLog(els.studioLogOutput, logPrefix);
 
   try {
@@ -1587,8 +1590,36 @@ async function generateStudioCommands({ logPrefix }) {
     appendLog(els.studioLogOutput, `生成失败：${getErrorMessage(error)}`);
     return false;
   } finally {
+    stopStudioPreviewProgress();
     setStudioBusy(false);
   }
+}
+
+function startStudioPreviewProgress() {
+  const panel = document.getElementById("preview-progress");
+  const progress = document.getElementById("preview-progress-bar");
+  const label = document.getElementById("preview-progress-label");
+  if (!panel || !progress || !label) return;
+  panel.hidden = false;
+  progress.removeAttribute("value");
+  label.textContent = "正在生成预览与绘图指令…";
+  const startedAt = Date.now();
+  if (studioPreviewProgressTimer !== null) window.clearInterval(studioPreviewProgressTimer);
+  studioPreviewProgressTimer = window.setInterval(() => {
+    const seconds = Math.floor((Date.now() - startedAt) / 1000);
+    label.textContent = seconds < 2
+      ? "正在生成预览与绘图指令…"
+      : `仍在生成，已等待 ${seconds} 秒`;
+  }, 500);
+}
+
+function stopStudioPreviewProgress() {
+  if (studioPreviewProgressTimer !== null) {
+    window.clearInterval(studioPreviewProgressTimer);
+    studioPreviewProgressTimer = null;
+  }
+  const panel = document.getElementById("preview-progress");
+  if (panel) panel.hidden = true;
 }
 
 function buildStudioGeneratePayload() {
@@ -1605,7 +1636,7 @@ function buildStudioGeneratePayload() {
     colors: state.studio.colorCount,
     resizeMode: "contain",
     threshold: Number(els.thresholdRange.value),
-    previewScale: 12,
+    previewScale: 4,
     removeBackground: state.studio.removeBackground,
     inputDelay: state.sharedTiming.inputDelay,
     buttonPressDuration: state.sharedTiming.buttonPressDuration,
@@ -1616,6 +1647,8 @@ function buildStudioGeneratePayload() {
 async function requestStudioGeneration() {
   const requestSerial = ++studioGenerateRequestSerial;
   const requestKey = currentStudioGenerationKey();
+  // Let the busy state and loading indicator paint before preparing the request.
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const response = await fetch("/api/generate", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -1631,6 +1664,17 @@ async function requestStudioGeneration() {
     return null;
   }
 
+  const label = document.getElementById("preview-progress-label");
+  if (studioPreviewProgressTimer !== null) {
+    window.clearInterval(studioPreviewProgressTimer);
+    studioPreviewProgressTimer = null;
+  }
+  if (label) label.textContent = "正在显示预览…";
+  const decodedPreview = new Image();
+  decodedPreview.decoding = "async";
+  decodedPreview.src = payload.previewDataUrl;
+  await decodedPreview.decode();
+  if (requestSerial !== studioGenerateRequestSerial || requestKey !== currentStudioGenerationKey()) return null;
   payload.requestKey = requestKey;
   return payload;
 }
@@ -1851,6 +1895,8 @@ async function refreshStudioPreview() {
     return false;
   }
 
+  startStudioPreviewProgress();
+  setStudioBusy(true);
   try {
     const payload = await requestStudioGeneration();
 
@@ -1861,8 +1907,12 @@ async function refreshStudioPreview() {
     applyGeneratedStudioPayload(payload);
     syncStudioUi();
     return true;
-  } catch {
+  } catch (error) {
+    appendLog(els.studioLogOutput, `预览生成失败：${getErrorMessage(error)}`);
     return false;
+  } finally {
+    stopStudioPreviewProgress();
+    setStudioBusy(false);
   }
 }
 
@@ -3951,12 +4001,9 @@ function syncStudioUi() {
     return;
   }
 
-  els.executionHint.textContent =
-    state.studio.colorMode === "mono"
-      ? `当前会把按 ${generatedProfile.imageScalePercent}% 缩放、${describeImagePosition(generatedProfile.imageOffsetXPercent, generatedProfile.imageOffsetYPercent, false)}后的 256x256 黑白脚本通过串口发送到 ${state.selectedPortPath}，模板为“${generatedProfile.templateLabel}”。开始后 ESP32 会先按 X、X 打开笔刷页，从默认的 7 像素圆点笔刷自动切到 ${generatedProfile.brushSize} 像素${generatedProfile.brushShape === "round" ? "圆形像素笔刷" : "方块像素笔刷"}，并连按三次 A 完成选中和返回画布；随后会额外等待约 3 秒，再从画布中心继续翻译成方向键移动与 A 绘制。`
-      : generatedProfile.colorMode === "official"
-        ? `当前会把按 ${generatedProfile.imageScalePercent}% 缩放、${describeImagePosition(generatedProfile.imageOffsetXPercent, generatedProfile.imageOffsetYPercent, false)}后的 256x256 官方色脚本通过串口发送到 ${state.selectedPortPath}，模板为“${generatedProfile.templateLabel}”。请先保持右侧 9 个槽位默认颜色不变；开始后 ESP32 会先按 X、X 打开笔刷页，从默认的 7 像素圆点笔刷自动切到 ${generatedProfile.brushSize} 像素${generatedProfile.brushShape === "round" ? "圆形像素笔刷" : "方块像素笔刷"}，并连按三次 A 完成选中和返回画布；随后会额外等待约 3 秒，再按这组默认槽位状态去配置内置 7x12 色盘并继续绘制。`
-        : `当前会把按 ${generatedProfile.imageScalePercent}% 缩放、${describeImagePosition(generatedProfile.imageOffsetXPercent, generatedProfile.imageOffsetYPercent, false)}后的 256x256 自动量化多色脚本通过串口发送到 ${state.selectedPortPath}，模板为“${generatedProfile.templateLabel}”。开始后 ESP32 也会先按 X、X 打开笔刷页，从默认的 7 像素圆点笔刷自动切到 ${generatedProfile.brushSize} 像素${generatedProfile.brushShape === "round" ? "圆形像素笔刷" : "方块像素笔刷"}，并连按三次 A 完成选中和返回画布；随后会额外等待约 3 秒，再分批把当前预览实际用到的颜色写入 9 个自定义槽位后再绘制，这条路线仍处于实验阶段，建议先从颜色较少、结构简单的图片开始。`;
+  els.executionHint.textContent = generatedProfile.colorMode === "official"
+    ? "官方色模式：请保持游戏右侧 9 个默认色槽。"
+    : "";
   renderStudioConnectionStatus();
   syncDesktopShellUi();
 }
@@ -5355,10 +5402,9 @@ function loadImageElement(dataUrl) {
   });
 }
 
-const FLOW_COMPACT_KEY = "friendmaker.flowCompact.v1";
 const FLOW_FIRMWARE_SKIP_KEY = "friendmaker.firmwareSkipped.v1";
 const flowPreferences = {
-  compact: localStorage.getItem(FLOW_COMPACT_KEY) === "1",
+  compact: true,
   firmwareSkipped: localStorage.getItem(FLOW_FIRMWARE_SKIP_KEY) === "1",
   timingVisited: false,
 };
@@ -5384,9 +5430,8 @@ function deriveWorkflowState() {
   });
 }
 
-function setFlowCompact(compact) {
-  flowPreferences.compact = Boolean(compact);
-  localStorage.setItem(FLOW_COMPACT_KEY, compact ? "1" : "0");
+function setFlowCompact() {
+  flowPreferences.compact = true;
   syncWorkflowGraph();
 }
 
@@ -5409,9 +5454,6 @@ function syncWorkflowGraph() {
       designNode.summaryText = `${state.studio.canvasSize} × ${state.studio.canvasSize} · ${state.studio.generatedStats.usedColorIndexes?.length ?? 0} ${t("颜色")} · ${state.studio.generatedStats.totalPixels} ${t("像素")}`;
     }
     window.FriendMakerFlowGraph.render({ ...workflow, nodes: translatedNodes });
-    const toggle = document.getElementById("workflow-toggle-compact-button");
-    toggle.textContent = t(workflow.compact ? "展开流程图" : "收起流程图");
-    toggle.setAttribute("aria-expanded", String(!workflow.compact));
     document.getElementById("workflow-next-hint").textContent = t(
       workflow.active ? "绘图任务进行中，可在执行页暂停或保存恢复点。" :
       !state.imageDataUrl ? "随时导入图片，准备好后连接手柄。" :
@@ -5470,7 +5512,6 @@ function initializeFlowWorkbench() {
     onToggleCompact: setFlowCompact,
   });
   flowInitialized = true;
-  document.getElementById("workflow-toggle-compact-button").addEventListener("click", () => setFlowCompact(!flowPreferences.compact));
   document.getElementById("execute-readiness-bar").addEventListener("click", (event) => {
     const button = event.target.closest("[data-flow-jump]");
     if (button) switchPage(button.dataset.flowJump);

@@ -401,12 +401,15 @@ Firmware → Controller → Draw, with Timing as an optional bypass and Image & 
 Image design is always available without hardware. An open serial port is not proof of Bluetooth readiness.
 Drawing requires the actual controller-ready flag, a current generated plan, and an explicit canvas-center check.
 
-The first visit shows the expanded topology. SVG Bézier paths follow the measured HTML card bounds via
-ResizeObserver and a scheduled animation frame. Main links turn solid green only when their prerequisites
-are satisfied; timing bypass links stay dashed. Streaming animation reflects running work, not readiness.
-The graph automatically compacts when the user enters design or execution, and its expand/collapse button
-always remains available. Compact preference uses `friendmaker.flowCompact.v1`; firmware skip uses
-`friendmaker.firmwareSkipped.v1`. Skipping firmware records a user choice, not a detected firmware version.
+The workflow remains a compact navigation strip on every page, without an expand control. Main links
+reflect prerequisites; activity reflects running work. Firmware skip uses `friendmaker.firmwareSkipped.v1`.
+Skipping firmware records a user choice, not a detected firmware version.
+
+Preview generation locks parameter controls and shows an indeterminate progress bar with elapsed time.
+The API produces the preview and drawing plan together and does not expose numeric generation progress.
+The renderer yields before sending the request and decodes the image asynchronously before applying it.
+The web UI requests a 4x preview instead of 12x; drawing coordinates and commands are unchanged by this
+display scaling. Failures unlock controls and appear in the drawing console.
 
 | Token | Value | Meaning |
 | --- | --- | --- |

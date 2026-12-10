@@ -105,7 +105,6 @@
 <section aria-label="工作区" class="workspace"><section aria-label="绘图工作流" class="workflow-shell" id="workflow-shell">
 <header class="workflow-shell-header">
 <div class="workflow-shell-title"><span class="flow-eyebrow">FRIEND MAKER STUDIO</span><strong id="workflow-title-label">绘图工作流</strong><span aria-live="polite" class="workflow-next-hint" id="workflow-next-hint">随时导入图片，准备好后连接手柄。</span></div>
-<button aria-controls="workflow-graph-canvas" aria-expanded="true" class="ghost" id="workflow-toggle-compact-button" type="button">收起流程图</button>
 </header>
 <div class="workflow-graph-canvas" id="workflow-graph-canvas"></div>
 </section>
@@ -141,7 +140,6 @@
 <option value="quarter">4*4</option>
 <option value="eighth">16*16</option>
 </select>
-<small>只用于预览里辅助对齐，不影响最终生成。</small>
 </label>
 </div>
 <div class="preview-frame" id="preview-frame">
@@ -150,6 +148,7 @@
 <img alt="" aria-hidden="true" id="preview-template-overlay"/>
 <div aria-hidden="true" class="preview-guide"></div>
 <div class="empty-state" id="preview-empty">生成后这里会显示像素预览。</div>
+<div class="preview-progress" id="preview-progress" hidden aria-live="polite"><span id="preview-progress-label">正在生成预览…</span><progress id="preview-progress-bar" max="100" value="0"></progress></div>
 </div>
 </div>
 <div class="preview-meta-strip">
@@ -274,7 +273,6 @@
 </div><div class="brush-picker-card">
 <div class="panel-head compact">
 <h2>像素画笔</h2>
-<p>开始或恢复绘制时会自动进入笔刷页并切换预设。</p>
 </div>
 <div class="brush-picker-layout brush-picker-layout-single">
 <section aria-label="方块像素画笔" class="brush-picker-family">
@@ -418,12 +416,11 @@
 <div aria-live="polite" class="execute-readiness-bar" id="execute-readiness-bar"></div>
 <main class="execute-workbench">
 <section class="panel execution-control-panel">
-<div class="execution-overview"><div class="execution-thumbnail"><img alt="当前绘图预览" hidden="" id="execute-preview-image"/><span id="execute-preview-empty">等待图片预览</span></div><div class="execution-key-metrics"><span class="flow-eyebrow">DRAWING SESSION</span><h2>执行绘图</h2><p>确认画布后，将指令发送到 Switch。</p><dl><div><dt>预计耗时</dt><dd id="execute-runtime">—</dd></div><div><dt>指令数</dt><dd id="execute-command-count">0</dd></div></dl></div></div>
+<div class="execution-overview"><div class="execution-thumbnail"><img alt="当前绘图预览" hidden="" id="execute-preview-image"/><span id="execute-preview-empty">等待图片预览</span></div><div class="execution-key-metrics"><h2>执行绘图</h2><dl><div><dt>预计耗时</dt><dd id="execute-runtime">—</dd></div><div><dt>指令数</dt><dd id="execute-command-count">0</dd></div></dl></div></div>
 <section class="origin-check-card"><h3>开始前，进入游戏绘图页</h3><p>重新进入游戏绘图页后，光标会自动位于画布中心，无需手动定位。进入后不要移动光标，确认画笔工具与画布缩放正确；官方色模式保留默认 9 个色槽。</p><label><input id="execute-origin-confirmed" type="checkbox"/><span>我已重新进入绘图页，使用默认中心起点</span></label></section>
 <div class="execution-controls" id="execution-controls"><div class="execution-box">
 <div class="panel-head compact">
 <h2>执行</h2>
-<p>选择串口后发送脚本。开始前确认 Switch 停在默认画布。</p>
 </div>
 <div class="field-grid execution-grid">
 <label>
