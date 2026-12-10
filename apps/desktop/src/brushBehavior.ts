@@ -55,6 +55,8 @@ export function getUnsupportedBrushShapeMessageForProfile(
 
 export function buildAutomaticBrushSetupCommands(
   profile: Pick<DrawingProfile, "brushSize" | "brushShape">,
+  previous?: Pick<DrawingProfile, "brushSize" | "brushShape">,
+  focus: "default" | "remembered" = "default",
 ): DrawCommand[] {
   // Assumption: after pressing X twice, the brush picker opens with the 7px
   // round brush focused at row 0 / column 2. The current UI then lays out
@@ -65,8 +67,10 @@ export function buildAutomaticBrushSetupCommands(
   // settle delay between X/A actions on real devices.
   const targetColumn = BRUSH_SELECTOR_COLUMN_BY_SIZE[profile.brushSize];
   const targetRow = BRUSH_SELECTOR_ROW_BY_SHAPE[profile.brushShape];
-  const dx = targetColumn - DEFAULT_BRUSH_SELECTOR_COLUMN;
-  const dy = targetRow - DEFAULT_BRUSH_SELECTOR_ROW;
+  const dx = targetColumn - (focus === "remembered" && previous
+    ? BRUSH_SELECTOR_COLUMN_BY_SIZE[previous.brushSize] : DEFAULT_BRUSH_SELECTOR_COLUMN);
+  const dy = targetRow - (focus === "remembered" && previous
+    ? BRUSH_SELECTOR_ROW_BY_SHAPE[previous.brushShape] : DEFAULT_BRUSH_SELECTOR_ROW);
   const commands: DrawCommand[] = [
     pressButtonCommand("X"),
     waitCommand(BRUSH_PICKER_UI_SETTLE_MS),

@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import sharp from "sharp";
-import { analyzeMixedBrush } from "../src/app/mixedBrush.js";
+import { analyzeMixedBrush, estimateMixedBrush } from "../src/app/mixedBrush.js";
+import { buildAutomaticBrushSetupCommands } from "../src/brushBehavior.js";
+import { DEFAULT_PROFILE } from "../src/config/defaultProfile.js";
 import type { PixelMap } from "../src/types.js";
 import { startWebServer } from "../src/web/server.js";
 
@@ -55,7 +57,25 @@ test("mixed preview API returns coverage and no executable commands or resume pl
   assert.deepEqual(payload.commands, []);
   assert.equal(payload.resumePlan, null);
   assert.equal(payload.stats.commandCount, 0);
-  assert.equal(payload.stats.estimatedRuntimeMs, null);
+  assert.ok(Number(payload.stats.estimatedRuntimeMs) > 0);
   assert.equal(payload.stats.mixedBrush.totalPixels, 729);
   assert.equal(payload.stats.mixedBrush.totalStamps, 1);
+});
+
+test("brush switch can navigate from a remembered square brush and waits for canvas return", () => {
+  const commands = buildAutomaticBrushSetupCommands({ brushSize: 1, brushShape: "square" },
+    { brushSize: 27, brushShape: "square" }, "remembered");
+  assert.ok(commands.some((command) => command.type === "move" && command.dx === -5 && command.dy === 0));
+  assert.deepEqual(commands.at(-1), { type: "wait", ms: 3000 });
+  assert.equal(commands.filter((command) => command.type === "press" && command.button === "A").length, 3);
+});
+
+test("mixed timing totals costs and matches fixed coverage when no larger brush fits", () => {
+  const map = solid(3, 3);
+  map[1]![1]!.alpha = 0;
+  const estimate = estimateMixedBrush(analyzeMixedBrush(map), map, { ...DEFAULT_PROFILE, canvasWidth: 3, canvasHeight: 3, brushSize: 1 });
+  assert.equal(estimate.switchCount, 1);
+  assert.equal(estimate.totalMs, estimate.moveMs + estimate.paintMs + estimate.brushMs + estimate.paletteMs);
+  assert.ok(estimate.slices.every((slice) => slice.brushSize === 1));
+  assert.equal(estimate.paintMs, 8 * 110);
 });

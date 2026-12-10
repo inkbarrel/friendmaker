@@ -1800,8 +1800,28 @@ function renderMixedBrushAnalysis(analysis) {
   }
   const note = document.createElement("p");
   note.className = "hint";
-  note.textContent = "盖印次数未计入移动和切笔耗时，不代表实机加速比例。切笔定位验证后再开放执行。";
+  note.textContent = "切笔、移动与绘制按理论模型估算，实机定位待验证。";
   panel.append(title, summary, table, note);
+  if (analysis.timing) {
+    const timing = analysis.timing;
+    const time = (ms) => `${(ms / 60000).toFixed(1)} 分钟`;
+    const comparison = document.createElement("p");
+    comparison.textContent = `固定 1px：${time(timing.fixedMs)} → 混合：${time(timing.totalMs)} · ${timing.switchCount} 次选笔`;
+    const cost = document.createElement("p");
+    cost.textContent = `移动 ${time(timing.moveMs)} · 绘制 ${time(timing.paintMs)} · 选笔 ${time(timing.brushMs)} · 调色 ${time(timing.paletteMs)}`;
+    const verdict = document.createElement("strong");
+    verdict.textContent = timing.recommended ? `理论节省 ${time(timing.savedMs)}` : "当前图片建议使用固定笔刷";
+    const details = document.createElement("details");
+    const heading = document.createElement("summary");
+    heading.textContent = "查看颜色／笔刷切片";
+    details.append(heading);
+    for (const slice of timing.slices) {
+      const row = document.createElement("p");
+      row.textContent = `${slice.colorHex} · ${slice.brushSize}px · ${slice.stamps} 次 · ${time(slice.estimatedMs)}`;
+      details.append(row);
+    }
+    panel.append(comparison, cost, verdict, details);
+  }
 }
 
 function renderPreviewBounds(profile, imageBounds) {

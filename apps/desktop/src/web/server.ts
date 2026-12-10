@@ -7,7 +7,7 @@ import { readFile, rm } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { generateDrawPlan } from "../app/generateDrawPlan.js";
-import { analyzeMixedBrush } from "../app/mixedBrush.js";
+import { analyzeMixedBrush, estimateMixedBrush } from "../app/mixedBrush.js";
 import { buildRecoveryExecutionPlan, deriveResumeProgress } from "../app/recovery.js";
 import {
   getUnsupportedBrushShapeMessage,
@@ -1391,6 +1391,8 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
     },
   );
 
+  const mixedAnalysis = mixedPreview ? analyzeMixedBrush(plan.pixelMap) : null;
+  const mixedTiming = mixedAnalysis ? estimateMixedBrush(mixedAnalysis, plan.pixelMap, profile) : null;
   json(response, 200, {
     profile: {
       profileName: profile.profileName,
@@ -1420,11 +1422,11 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
       usedColorIndexes: plan.usedColorIndexes,
       totalPixels: plan.totalPixels,
       commandCount: mixedPreview ? 0 : plan.commands.length,
-      estimatedRuntimeMs: mixedPreview ? null : plan.estimatedRuntimeMs,
-      estimatedRuntimeLabel: mixedPreview ? "仅覆盖预览" : formatDuration(plan.estimatedRuntimeMs),
+      estimatedRuntimeMs: mixedTiming ? mixedTiming.totalMs : plan.estimatedRuntimeMs,
+      estimatedRuntimeLabel: mixedTiming ? `理论 ${formatDuration(mixedTiming.totalMs)}` : formatDuration(plan.estimatedRuntimeMs),
       imageBounds: plan.imageBounds,
       pathStats: plan.pathStats,
-      mixedBrush: mixedPreview ? analyzeMixedBrush(plan.pixelMap) : null,
+      mixedBrush: mixedAnalysis ? { ...mixedAnalysis, timing: mixedTiming } : null,
     },
     previewDataUrl: `data:image/png;base64,${plan.previewPng.toString("base64")}`,
     commands: mixedPreview ? [] : plan.commands,
