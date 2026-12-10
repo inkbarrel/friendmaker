@@ -5,7 +5,6 @@ import { test } from "node:test";
 
 import { deriveWorkflowState } from "../src/web/static/guidedWorkflow.js";
 import { CHARACTER_FACES, CHARACTER_HAIR, renderCharacterPreview } from "../src/web/static/characterComposer.js";
-import { buildCanvasCalibrationCommands } from "../src/web/static/canvasCalibration.js";
 
 const webStaticRoot = path.resolve("apps/desktop/src/web/static");
 
@@ -32,19 +31,6 @@ test("guided workflow waits for each prerequisite in order", () => {
   assert.equal(deriveWorkflowState({ ready: true, startConfirmed: true, imageLoaded: true, planReady: false, executionStatus: "completed" }).activeStep, "preview");
 });
 
-test("canvas calibration moves to the assumed upper-left boundary and returns to brush-grid center without drawing", () => {
-  const commands = buildCanvasCalibrationCommands({ canvasSize: 256, brushSize: 3 });
-  const edgeHomingStart = commands.indexOf("M -16 -16");
-  assert.notEqual(edgeHomingStart, -1);
-  assert.ok(commands.slice(edgeHomingStart, edgeHomingStart + 16).every((command) => command === "M -16 -16"));
-  assert.equal(commands.at(-1), "M 42 42");
-  assert.ok(commands.includes("M -1 1"), "the target square brush is selected before calculating its grid center");
-  assert.ok(commands.includes("W 3000"), "the game gets time to return from the brush picker");
-  assert.ok(!commands.includes("P"), "calibration never issues a paint-stroke command");
-  assert.throws(() => buildCanvasCalibrationCommands({ canvasSize: 128, brushSize: 3 }), /256×256/u);
-  assert.throws(() => buildCanvasCalibrationCommands({ canvasSize: 256, brushSize: 3, brushShape: "round" }), /256×256/u);
-});
-
 test("character prototype renders selectable face and hair presets without touching drawing commands", () => {
   assert.deepEqual(Object.keys(CHARACTER_FACES), ["round", "oval", "angular"]);
   assert.deepEqual(Object.keys(CHARACTER_HAIR), ["fringe", "side", "curls", "short"]);
@@ -67,17 +53,14 @@ test("desktop shell exposes five guided actions and marks character preview as e
   assert.match(html, /id="workflow-step-action"/u);
   assert.match(html, /id="character-preview"/u);
   assert.match(html, /不会进入绘图脚本/u);
-  assert.match(html, /实验性校准/u);
-  assert.match(html, /execute-calibration-button/u);
-  assert.match(html, /execute-calibration-confirm/u);
-  assert.match(html, /不会在画布上落笔/u);
+  assert.match(html, /光标会自动位于画布中心，无需手动定位/u);
+  assert.doesNotMatch(html, /execute-calibration/u);
+  assert.doesNotMatch(app, /runCanvasCalibration|buildCanvasCalibrationCommands/u);
   assert.match(app, /workflowState\.face = button\.dataset\.characterFace/u);
   assert.match(app, /workflowState\.hair = button\.dataset\.characterHair/u);
   assert.match(app, /workflowState\.startConfirmed[\s\S]*unsupportedSelectedBrush/u);
   assert.match(app, /state\.studio\.generatedImageRevision\s*=\s*state\.studio\.imageRevision/u);
-  assert.match(app, /workflowState\.calibrationKey === getCanvasCalibrationKey\(\)/u);
-  assert.match(app, /workflowState\.positionVerified/u);
-  assert.match(app, /state\.studio\.recoverySessions\.some\(\(session\) => session\.status !== "completed"\)/u);
+  assert.match(app, /sessionStorage\.setItem\(WORKFLOW_START_CONFIRMED_KEY, String\(workflowState\.startConfirmed\)\)/u);
 });
 
 test("mobile layout removes desktop minimum width and adds safe-area navigation", async () => {
