@@ -49,6 +49,16 @@ const TEMPLATE_CATEGORY_LABELS_EN = {
 };
 
 const TRANSLATIONS_EN = {
+  "绘画方式": "Drawing strategy",
+  "固定笔刷": "Fixed brush",
+  "混合笔刷 · 1 像素细节（预览）": "Mixed brushes · 1 px detail (preview)",
+  "混合笔刷覆盖分析 · 仅预览": "Mixed brush coverage · preview only",
+  "混合笔刷仅预览：大笔铺色，1 像素补细节。正在等待当前图片的覆盖分析。": "Mixed brush preview: large fills and 1 px detail. Waiting for coverage analysis.",
+  "盖印次数未计入移动和切笔耗时，不代表实机加速比例。切笔定位验证后再开放执行。": "Stamp counts exclude movement and brush switching. Execution requires on-device position verification.",
+  "仅覆盖预览": "Coverage preview only",
+  "笔刷": "Brush",
+  "盖印": "Stamps",
+  "覆盖像素": "Pixels covered",
   "正在生成预览…": "Generating preview…",
   "正在生成预览与绘图指令…": "Generating preview and drawing plan…",
   "正在显示预览…": "Displaying preview…",
@@ -698,6 +708,7 @@ const TRANSLATIONS_EN = {
 };
 
 const DYNAMIC_PATTERNS = [
+  [/^覆盖 (\d+) 像素 · (\d+) 次盖印 · 比逐像素少 (\d+) 次$/u, "$1 pixels · $2 stamps · $3 fewer than per-pixel painting"],
   [/^仍在生成，已等待 (\d+) 秒$/u, "Still generating · $1 s elapsed"],
   [/^(\d+) 像素$/u, "$1 px"],
   [/^(\d+) 格$/u, "$1 step"],

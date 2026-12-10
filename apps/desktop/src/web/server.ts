@@ -7,6 +7,7 @@ import { readFile, rm } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { generateDrawPlan } from "../app/generateDrawPlan.js";
+import { analyzeMixedBrush } from "../app/mixedBrush.js";
 import { buildRecoveryExecutionPlan, deriveResumeProgress } from "../app/recovery.js";
 import {
   getUnsupportedBrushShapeMessage,
@@ -1324,6 +1325,7 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
     inputDelay?: number;
     buttonPressDuration?: number;
     recenterStrategy?: "off" | "time-saving";
+    drawingStrategy?: "fixed" | "mixed-1-preview";
   };
 
   if (!body.imageDataUrl) {
@@ -1367,6 +1369,11 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
       baseProfile.buttonPressDuration,
     ),
   };
+  const mixedPreview = body.drawingStrategy === "mixed-1-preview";
+  if (mixedPreview) {
+    profile.brushSize = 1;
+    profile.brushShape = "square";
+  }
   assertSupportedBrushSelection(profile.brushShape, profile.brushSize);
   const drawingMask = await loadDrawingTemplateMask(template.id, profile.canvasWidth, profile.canvasHeight);
 
@@ -1387,6 +1394,7 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
   json(response, 200, {
     profile: {
       profileName: profile.profileName,
+      drawingStrategy: mixedPreview ? "mixed-1-preview" : "fixed",
       canvasWidth: profile.canvasWidth,
       canvasHeight: profile.canvasHeight,
       brushSize: profile.brushSize,
@@ -1411,15 +1419,16 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
     stats: {
       usedColorIndexes: plan.usedColorIndexes,
       totalPixels: plan.totalPixels,
-      commandCount: plan.commands.length,
-      estimatedRuntimeMs: plan.estimatedRuntimeMs,
-      estimatedRuntimeLabel: formatDuration(plan.estimatedRuntimeMs),
+      commandCount: mixedPreview ? 0 : plan.commands.length,
+      estimatedRuntimeMs: mixedPreview ? null : plan.estimatedRuntimeMs,
+      estimatedRuntimeLabel: mixedPreview ? "仅覆盖预览" : formatDuration(plan.estimatedRuntimeMs),
       imageBounds: plan.imageBounds,
       pathStats: plan.pathStats,
+      mixedBrush: mixedPreview ? analyzeMixedBrush(plan.pixelMap) : null,
     },
     previewDataUrl: `data:image/png;base64,${plan.previewPng.toString("base64")}`,
-    commands: plan.commands,
-    resumePlan: plan.resumePlan,
+    commands: mixedPreview ? [] : plan.commands,
+    resumePlan: mixedPreview ? null : plan.resumePlan,
   });
 }
 

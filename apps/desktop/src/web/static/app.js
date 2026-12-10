@@ -179,6 +179,7 @@ const state = {
   },
   studio: {
     busy: false,
+    drawingStrategy: "fixed",
     target: "serial",
     canvasSize: 256,
     brushSize: 3,
@@ -1056,6 +1057,16 @@ els.brushShapeSelect.addEventListener("change", () => {
   scheduleStudioPreviewRefresh();
 });
 
+document.getElementById("drawing-strategy-select").addEventListener("change", (event) => {
+  state.studio.drawingStrategy = event.target.value === "mixed-1-preview" ? "mixed-1-preview" : "fixed";
+  if (state.studio.drawingStrategy === "mixed-1-preview") {
+    state.studio.brushSize = 1;
+    state.studio.brushShape = "square";
+  }
+  syncStudioUi();
+  scheduleStudioPreviewRefresh({ immediate: true });
+});
+
 els.brushOptionButtons.forEach((button) => {
   button.addEventListener("click", () => {
     const brushShape = button.dataset.brushShapeOption ?? "square";
@@ -1624,6 +1635,7 @@ function stopStudioPreviewProgress() {
 
 function buildStudioGeneratePayload() {
   return {
+    drawingStrategy: state.studio.drawingStrategy,
     imageDataUrl: state.imageDataUrl,
     size: state.studio.canvasSize,
     brushSize: state.studio.brushSize,
@@ -1684,6 +1696,7 @@ function applyGeneratedStudioPayload(payload) {
   state.studio.generatedImageRevision = state.studio.imageRevision;
   state.studio.generatedRequestKey = payload.requestKey;
   state.studio.generatedStats = payload.stats;
+  renderMixedBrushAnalysis(payload.stats.mixedBrush);
   state.studio.resumePlan = payload.resumePlan ?? null;
   state.studio.usedColorIndexes = Array.isArray(payload.stats.usedColorIndexes)
     ? payload.stats.usedColorIndexes
@@ -1760,6 +1773,37 @@ function applyGeneratedStudioPayload(payload) {
   void updatePreviewBounds(payload);
   renderOfficialPalettePreview();
   syncWorkflowGraph();
+}
+
+function renderMixedBrushAnalysis(analysis) {
+  const panel = document.getElementById("mixed-brush-analysis");
+  panel.replaceChildren();
+  if (!analysis) return;
+  const title = document.createElement("strong");
+  title.textContent = "混合笔刷覆盖分析 · 仅预览";
+  const summary = document.createElement("p");
+  summary.textContent = `覆盖 ${analysis.totalPixels} 像素 · ${analysis.totalStamps} 次盖印 · 比逐像素少 ${analysis.savedStamps} 次`;
+  const table = document.createElement("table");
+  const head = table.createTHead().insertRow();
+  for (const label of ["笔刷", "盖印", "覆盖像素"]) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = label;
+    head.append(cell);
+  }
+  const body = table.createTBody();
+  for (const size of [27, 19, 13, 7, 3, 1]) {
+    const groups = analysis.groups.filter((group) => group.brushSize === size);
+    if (!groups.length) continue;
+    const row = body.insertRow();
+    for (const value of [`${size} px`, groups.reduce((sum, group) => sum + group.stamps, 0), groups.reduce((sum, group) => sum + group.pixels, 0)]) {
+      row.insertCell().textContent = String(value);
+    }
+  }
+  const note = document.createElement("p");
+  note.className = "hint";
+  note.textContent = "盖印次数未计入移动和切笔耗时，不代表实机加速比例。切笔定位验证后再开放执行。";
+  panel.append(title, summary, table, note);
 }
 
 function renderPreviewBounds(profile, imageBounds) {
@@ -1917,6 +1961,10 @@ async function refreshStudioPreview() {
 }
 
 async function executeStudioCommands({ logPrefix }) {
+  if (state.studio.drawingStrategy === "mixed-1-preview") {
+    appendLog(els.studioLogOutput, "混合笔刷目前仅支持覆盖预览，请切回固定笔刷后绘制。");
+    return false;
+  }
   if (!hasCurrentDrawingPlan() || !workflowState.startConfirmed) {
     switchPage("studio-execute");
     appendLog(els.studioLogOutput, "请先更新预览并确认画布中心起点。");
@@ -3821,6 +3869,17 @@ function syncStudioUi() {
   const controllerReady = isControllerReadyForStudio();
   const hasImage = Boolean(state.imageDataUrl);
   const executionActive = isStudioExecutionActive();
+  const mixedPreview = state.studio.drawingStrategy === "mixed-1-preview";
+  const strategySelect = document.getElementById("drawing-strategy-select");
+  strategySelect.value = state.studio.drawingStrategy;
+  strategySelect.disabled = state.studio.busy || executionActive;
+  const mixedAnalysis = document.getElementById("mixed-brush-analysis");
+  mixedAnalysis.hidden = !mixedPreview;
+  if (mixedPreview && !hasCurrentDrawingPlan()) {
+    if (state.studio.generatedRequestKey !== currentStudioGenerationKey()) {
+      mixedAnalysis.textContent = "混合笔刷仅预览：大笔铺色，1 像素补细节。正在等待当前图片的覆盖分析。";
+    }
+  }
   const executionPaused = state.studio.execution.status === "paused";
   const executionRunning = state.studio.execution.status === "running";
   const executionStopping = state.studio.execution.status === "stopping";
@@ -3848,7 +3907,7 @@ function syncStudioUi() {
       buttonBrushShape === normalizeBrushShapeValue(state.studio.brushShape) &&
       buttonBrushSize === Number(state.studio.brushSize);
     button.classList.toggle("active", isSelected);
-    button.disabled = state.studio.busy || executionActive;
+    button.disabled = state.studio.busy || executionActive || mixedPreview;
     button.setAttribute("aria-pressed", isSelected ? "true" : "false");
   });
   syncStudioTemplateOptions();
@@ -3912,6 +3971,10 @@ function syncStudioUi() {
   els.sizeSelect.disabled = state.studio.busy || executionActive;
   els.brushSizeSelect.disabled = state.studio.busy || executionActive;
   els.brushShapeSelect.disabled = state.studio.busy || executionActive;
+  if (mixedPreview) {
+    els.brushSizeSelect.disabled = true;
+    els.brushShapeSelect.disabled = true;
+  }
   els.templateCategorySelect.disabled = state.studio.busy || executionActive;
   els.templateSelect.disabled = state.studio.busy || executionActive;
   els.scaleRange.disabled = state.studio.busy || executionActive;
@@ -3932,6 +3995,7 @@ function syncStudioUi() {
   els.quickStartButton.textContent = "一键开始绘制";
   els.executeButton.textContent = "执行现有脚本";
   els.quickStartButton.disabled =
+    mixedPreview ||
     state.studio.busy ||
     executionActive ||
     !hasImage ||
@@ -3940,6 +4004,7 @@ function syncStudioUi() {
     !workflowState.startConfirmed ||
     unsupportedSelectedBrush;
   els.executeButton.disabled =
+    mixedPreview ||
     state.studio.busy ||
     executionActive ||
     !hasCurrentDrawingPlan() ||
@@ -5488,7 +5553,7 @@ function syncWorkflowGraph() {
     origin.checked = workflowState.startConfirmed;
     origin.disabled = workflow.active || state.studio.busy;
     const designCTA = document.getElementById("design-to-execute-button");
-    designCTA.disabled = workflow.active || state.studio.busy || !state.imageDataUrl;
+    designCTA.disabled = workflow.active || state.studio.busy || !state.imageDataUrl || state.studio.drawingStrategy === "mixed-1-preview";
     document.getElementById("design-generate-button").disabled = els.generateButton.disabled || !state.imageDataUrl;
     document.getElementById("execute-runtime").textContent = state.studio.generatedStats?.estimatedRuntimeLabel || "—";
     document.getElementById("execute-command-count").textContent = String(state.commands.length);
