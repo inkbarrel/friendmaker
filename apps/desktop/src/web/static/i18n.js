@@ -49,6 +49,9 @@ const TEMPLATE_CATEGORY_LABELS_EN = {
 };
 
 const TRANSLATIONS_EN = {
+  "计算中…": "Calculating…",
+  "待更新": "Update required",
+  "设备使用中": "Device in use",
   "绘画方式": "Drawing strategy",
   "固定笔刷": "Fixed brush",
   "混合笔刷 · 1 像素细节（预览）": "Mixed brushes · 1 px detail (preview)",

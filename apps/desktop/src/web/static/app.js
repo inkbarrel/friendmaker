@@ -367,7 +367,6 @@ const els = {
   studioConnectionTitle: document.getElementById("studio-connection-title"),
   studioConnectionDetail: document.getElementById("studio-connection-detail"),
   studioOpenControllerButton: document.getElementById("studio-open-controller-button"),
-  studioModeHint: document.getElementById("studio-mode-hint"),
   sizeSelect: document.getElementById("size-select"),
   brushSizeSelect: document.getElementById("brush-size-select"),
   brushShapeSelect: document.getElementById("brush-shape-select"),
@@ -454,7 +453,6 @@ const els = {
   firmwareCopyLogButton: document.getElementById("firmware-copy-log-button"),
   firmwareClearLogButton: document.getElementById("firmware-clear-log-button"),
   controllerPortSelect: document.getElementById("controller-port-select"),
-  controllerTimingHint: document.getElementById("controller-timing-hint"),
   controllerStepSelect: document.getElementById("controller-step-select"),
   controllerRefreshButton: document.getElementById("controller-refresh-button"),
   controllerInfoButton: document.getElementById("controller-info-button"),
@@ -3314,23 +3312,9 @@ async function loadSerialSessionStatus() {
 
 function renderSerialSessionStatus() {
   const session = state.serialSession;
-  const idleMinutes = Math.max(1, Math.round(session.idleTimeoutMs / 60_000));
-
-  if (session.busy) {
-    els.controllerSerialSessionStatus.textContent =
-      session.portPath && session.baudRate
-        ? `串口正在使用中：${session.portPath} @ ${session.baudRate}。`
-        : "串口命令正在执行中。";
-    return;
-  }
-
-  if (session.connected) {
-    els.controllerSerialSessionStatus.textContent =
-      `串口保持连接：${session.portPath ?? "-"} @ ${session.baudRate ?? "-"}，空闲 ${idleMinutes} 分钟后自动断开。`;
-    return;
-  }
-
-  els.controllerSerialSessionStatus.textContent = "串口会在首次发送测试命令时自动连接。";
+  els.controllerSerialSessionStatus.textContent = session.busy
+    ? "设备使用中"
+    : session.connected ? `已连接 · ${session.portPath ?? ""}` : "未连接";
 }
 
 function setControllerStatus(partialStatus) {
@@ -3865,6 +3849,7 @@ function syncStudioColorCountOptions() {
 }
 
 function syncStudioUi() {
+  els.statRuntime.textContent = getCurrentRuntimeLabel();
   const hasPort = Boolean(state.selectedPortPath);
   const controllerReady = isControllerReadyForStudio();
   const hasImage = Boolean(state.imageDataUrl);
@@ -3895,7 +3880,6 @@ function syncStudioUi() {
   );
   const selectedBrushShapeLabel =
     normalizeBrushShapeValue(state.studio.brushShape) === "round" ? "圆形像素笔刷" : "方块像素笔刷";
-  const selectedBrushPresetLabel = `${state.studio.brushSize} 像素${selectedBrushShapeLabel}`;
 
   els.sizeSelect.value = String(state.studio.canvasSize);
   els.brushSizeSelect.value = String(state.studio.brushSize);
@@ -3928,44 +3912,6 @@ function syncStudioUi() {
   els.colorModeSelect.value = state.studio.colorMode;
   els.autoRemoveBackgroundCheckbox.checked = state.studio.removeBackground;
   syncStudioColorCountOptions();
-  const backgroundHint = state.studio.removeBackground
-    ? "自动扣背景已开启。"
-    : "自动扣背景关闭。";
-  const recenterHint =
-    normalizeRecenterStrategy(state.studio.recenterStrategy) === "time-saving"
-      ? "回中优化已开启，只在预计更快时插入回中动作。"
-      : "回中优化关闭。";
-  const brushShapeHint =
-    normalizeBrushShapeValue(state.studio.brushShape) === "square"
-      ? `${selectedBrushPresetLabel}。开始绘制会自动切笔刷，期间不要手动操作。`
-      : state.studio.brushSize === 1
-        ? "1 像素圆形像素笔刷。开始绘制会自动切笔刷。"
-        : `${state.studio.brushSize} 号圆形像素笔刷暂不支持生成或执行。`;
-  const templateHint =
-    state.studio.templateId === "none"
-      ? "正方形画布。"
-      : `模板：${state.studio.templateLabel}。`;
-  const scaleHint = `缩放 ${state.studio.imageScalePercent}%。`;
-  const positionHint = describeImagePosition(
-    state.studio.imageOffsetXPercent,
-    state.studio.imageOffsetYPercent,
-  );
-  if (state.studio.colorMode === "mono") {
-    els.studioModeHint.textContent =
-      unsupportedSelectedBrush
-        ? `${brushShapeHint} ${templateHint} ${scaleHint} ${positionHint} ${backgroundHint}`
-        : `单色模式：深色绘制，浅色留白。${templateHint} ${scaleHint} ${positionHint} ${brushShapeHint} ${backgroundHint} ${recenterHint}`;
-  } else if (state.studio.colorMode === "official") {
-    els.studioModeHint.textContent =
-      unsupportedSelectedBrush
-        ? `${brushShapeHint} ${templateHint} ${scaleHint} ${positionHint} ${backgroundHint}`
-        : `官方色模式：最多 ${state.studio.colorCount} 色，映射到 7x12 官方色盘。${templateHint} ${scaleHint} ${positionHint} ${brushShapeHint} ${backgroundHint} ${recenterHint}`;
-  } else {
-    els.studioModeHint.textContent =
-      unsupportedSelectedBrush
-        ? `${brushShapeHint} ${templateHint} ${scaleHint} ${positionHint} ${backgroundHint}`
-        : `自定义多色：最多 ${state.studio.colorCount} 色，按 9 个自定义色槽分批绘制。${templateHint} ${scaleHint} ${positionHint} ${brushShapeHint} ${backgroundHint} ${recenterHint}`;
-  }
   els.studioPortSelect.disabled = state.studio.busy || executionActive;
   els.refreshPortsButton.disabled = state.studio.busy || executionActive;
   els.sizeSelect.disabled = state.studio.busy || executionActive;
@@ -4302,7 +4248,6 @@ function syncControllerUi() {
   els.controllerActionButtons.forEach((button) => {
     button.disabled = !canSendTestCommands;
   });
-  els.controllerTimingHint.textContent = `当前动作测试会先套用 ${buildSharedTimingConfigCommand()}。`;
   renderSerialSessionStatus();
   syncWorkflowGraph();
 }
@@ -5482,6 +5427,15 @@ function hasCurrentDrawingPlan() {
     state.studio.generatedRequestKey === currentStudioGenerationKey();
 }
 
+function getCurrentRuntimeLabel() {
+  if (!state.imageDataUrl) return "—";
+  const current = state.studio.generatedRequestKey === currentStudioGenerationKey() &&
+    state.studio.generatedImageRevision === state.studio.imageRevision;
+  if (current) return state.studio.generatedStats?.estimatedRuntimeLabel || "—";
+  if (state.studio.busy || studioPreviewRefreshTimer !== null) return "计算中…";
+  return "待更新";
+}
+
 function currentStudioGenerationKey() {
   const { imageDataUrl, ...settings } = buildStudioGeneratePayload();
   return JSON.stringify({ imageRevision: state.studio.imageRevision, ...settings });
@@ -5491,7 +5445,7 @@ function deriveWorkflowState() {
   return deriveFlowState(state, {
     ...flowPreferences,
     planCurrent: hasCurrentDrawingPlan(),
-    runtimeLabel: state.studio.generatedStats?.estimatedRuntimeLabel,
+    runtimeLabel: getCurrentRuntimeLabel(),
   });
 }
 
@@ -5555,7 +5509,7 @@ function syncWorkflowGraph() {
     const designCTA = document.getElementById("design-to-execute-button");
     designCTA.disabled = workflow.active || state.studio.busy || !state.imageDataUrl || state.studio.drawingStrategy === "mixed-1-preview";
     document.getElementById("design-generate-button").disabled = els.generateButton.disabled || !state.imageDataUrl;
-    document.getElementById("execute-runtime").textContent = state.studio.generatedStats?.estimatedRuntimeLabel || "—";
+    document.getElementById("execute-runtime").textContent = getCurrentRuntimeLabel();
     document.getElementById("execute-command-count").textContent = String(state.commands.length);
     const image = document.getElementById("execute-preview-image");
     const previewAvailable = els.previewImage.classList.contains("visible");

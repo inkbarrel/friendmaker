@@ -47,3 +47,25 @@ test("automatic preview serializes requests and clears loading on success or fai
   assert.equal(loading, false);
   assert.equal(state.studio.busy, false);
 });
+
+test("runtime estimate does not show the previous brush estimate while preview is stale", async () => {
+  const source = await readFile(new URL("../src/web/static/app.js", import.meta.url), "utf8");
+  const start = source.indexOf("function getCurrentRuntimeLabel()");
+  const end = source.indexOf("function currentStudioGenerationKey()", start);
+  const state = { imageDataUrl: "image", studio: { busy: false, generatedRequestKey: "brush3",
+    generatedImageRevision: 1, imageRevision: 1, generatedStats: { estimatedRuntimeLabel: "10 min" } } };
+  let key = "brush3";
+  const context = { state, currentStudioGenerationKey: () => key, studioPreviewRefreshTimer: null };
+  const label = runInNewContext(`${source.slice(start, end)}; getCurrentRuntimeLabel`, context) as () => string;
+  assert.equal(label(), "10 min");
+  key = "brush1";
+  assert.equal(label(), "待更新");
+  state.studio.busy = true;
+  assert.equal(label(), "计算中…");
+  state.studio.generatedRequestKey = key;
+  state.studio.generatedStats.estimatedRuntimeLabel = "30 min";
+  assert.equal(label(), "30 min");
+  state.studio.busy = false;
+  state.studio.imageRevision = 2;
+  assert.equal(label(), "待更新");
+});
