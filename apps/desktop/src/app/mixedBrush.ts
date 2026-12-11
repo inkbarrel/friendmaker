@@ -3,6 +3,7 @@ import { buildAutomaticBrushSetupCommands } from "../brushBehavior.js";
 import { estimateRuntimeMs, generateScanlinePlan } from "../path/scanline.js";
 import { serializeCommands } from "../protocol/serializer.js";
 import { getLineCommandMetrics } from "../protocol/lineMetrics.js";
+import { colorCommand, waitCommand } from "../protocol/commands.js";
 
 const MIXED_SIZES = [27, 19, 13, 7, 3, 1] as const satisfies readonly BrushSize[];
 type MixedSize = (typeof MIXED_SIZES)[number];
@@ -132,31 +133,61 @@ export function estimateMixedBrush(analysis: MixedBrushAnalysis, pixelMap: Pixel
   const onePixelProfile = { ...profile, brushSize: 1 as const, brushShape: "square" as const };
   const fixed = generateScanlinePlan(pixelMap, onePixelProfile);
   const fixedMs = estimateRuntimeMs(fixed.commands, onePixelProfile);
-  const colorOrder = fixed.resumePlan.segments.map((segment) => segment.colorHex);
-  const colorIds = [...new Set(analysis.groups.map((group) => group.colorIndex))].sort((a, b) => {
-    const aRuns = analysis.runs.filter((run) => run.colorIndex === a);
-    const bRuns = analysis.runs.filter((run) => run.colorIndex === b);
-    const coarse = (runs: MixedRun[]) => runs.filter((run) => run.brushSize > 1).reduce((sum, run) => sum + run.pixels, 0);
-    return coarse(bRuns) - coarse(aRuns) || colorOrder.indexOf(aRuns[0]?.colorHex ?? "") - colorOrder.indexOf(bRuns[0]?.colorHex ?? "") || a - b;
-  });
   const inputCost = profile.buttonPressDuration + profile.inputDelay;
-  let cursor = { x: Math.floor(profile.canvasWidth / 2), y: Math.floor(profile.canvasHeight / 2) };
+  const center = { x: Math.floor(profile.canvasWidth / 2), y: Math.floor(profile.canvasHeight / 2) };
+  const initialBrushCommands = buildAutomaticBrushSetupCommands(onePixelProfile);
+  const fixedBody = fixed.commands.slice(1 + initialBrushCommands.length);
+  const measurePath = (commands: typeof fixed.commands) => {
+    let moves = 0, paints = 0;
+    for (const command of commands) {
+      if (command.type === "move") moves += Math.abs(command.dx) + Math.abs(command.dy);
+      else if (command.type === "line") {
+        const metrics = getLineCommandMetrics(command.dx, command.dy, command.stride ?? 1);
+        moves += metrics.steps;
+        paints += metrics.usesDiscreteStride ? metrics.drawCount : 1;
+      } else if (command.type === "draw" || command.type === "press") paints += 1;
+    }
+    return { moves, paints };
+  };
+  const configCommands = fixed.commands.filter((command) =>
+    ["paletteConfig", "basicPaletteConfig", "basicPaletteReset"].includes(command.type));
+  const paletteConfigMs = estimateRuntimeMs(configCommands, profile);
+  const colorSelectMs = estimateRuntimeMs([colorCommand(0), waitCommand(500)], profile);
+  const fixedMoves = measurePath(fixedBody);
+  const fixedBrushMs = estimateRuntimeMs(initialBrushCommands, profile);
+  const fixedColorCount = profile.colorMode === "mono"
+    ? 0 : new Set(pixelMap.flatMap((row) => row.filter((p) => p.alpha > 0 && p.colorIndex >= 0).map((p) => p.colorIndex))).size;
+  const fixedPaletteMs = paletteConfigMs + fixedColorCount * colorSelectMs;
+  const fixedPathMs = (fixedMoves.moves + fixedMoves.paints) * inputCost;
+  const fixedOtherMs = Math.max(0, fixedMs - fixedBrushMs - fixedPaletteMs - fixedPathMs);
+  const fixedCost = { brushMs: fixedBrushMs, moveMs: fixedMoves.moves * inputCost,
+    paintMs: fixedMoves.paints * inputCost, paletteMs: fixedPaletteMs + fixedOtherMs };
+
+  const baselineOrder = fixed.resumePlan.segments.map((segment) => segment.colorHex);
+  const coarseColorIds = [...new Set(analysis.runs.filter((run) => run.brushSize > 1).map((run) => run.colorIndex))].sort((a, b) => {
+    const area = (id: number) => analysis.runs.filter((run) => run.colorIndex === id && run.brushSize > 1).reduce((sum, run) => sum + run.pixels, 0);
+    const aColor = analysis.runs.find((run) => run.colorIndex === a)?.colorHex ?? "";
+    const bColor = analysis.runs.find((run) => run.colorIndex === b)?.colorHex ?? "";
+    return area(b) - area(a) || baselineOrder.indexOf(aColor) - baselineOrder.indexOf(bColor) || a - b;
+  });
+  const coarseRuns = analysis.runs.filter((run) => run.brushSize > 1);
+  let cursor = center;
   let previous: { brushSize: BrushSize; brushShape: "square" } | undefined;
-  let moveSteps = 0, paintActions = 0, brushMs = 0, switchCount = 0;
+  let coarseMoves = 0, coarsePaints = 0, coarseBrushMs = 0, switchCount = 0;
   const slices: Array<MixedRun & { moveSteps: number; switchMs: number; switchCommands: string; estimatedMs: number }> = [];
 
-  for (const colorIndex of colorIds) {
-    const colorRuns = analysis.runs.filter((run) => run.colorIndex === colorIndex);
-    for (const size of MIXED_SIZES) {
+  for (const colorIndex of coarseColorIds) {
+    const colorRuns = coarseRuns.filter((run) => run.colorIndex === colorIndex);
+    for (const size of MIXED_SIZES.filter((value) => value > 1)) {
       const candidates = colorRuns.filter((run) => run.brushSize === size);
       if (!candidates.length) continue;
       const selected = { brushSize: size, brushShape: "square" as const };
       const switching = !previous || previous.brushSize !== size;
-      const switchCommands = switching ? buildAutomaticBrushSetupCommands(selected, previous, previous ? "remembered" : "default") : [];
+      const switchCommands = switching
+        ? buildAutomaticBrushSetupCommands(selected, previous, previous ? "remembered" : "default") : [];
       const switchMs = estimateRuntimeMs(switchCommands, profile);
-      brushMs += switchMs;
+      coarseBrushMs += switchMs;
       if (switching) switchCount += 1;
-
       const order = chooseRunOrder(candidates, cursor);
       let firstRunInGroup = true;
       for (const run of order) {
@@ -166,53 +197,57 @@ export function estimateMixedBrush(analysis: MixedBrushAnalysis, pixelMap: Pixel
         const entry = reversed ? run.endX : run.startX;
         const exit = reversed ? run.startX : run.endX;
         const steps = Math.min(forward, reverse) + Math.abs(run.endX - run.startX);
-        // With a 1px brush, firmware combines A + direction on each step;
-        // larger square brushes use discrete stride mode and paint each tile.
-        const paint = size === 1 ? 1 : run.stamps;
-        moveSteps += steps;
-        paintActions += paint;
         const runSwitchMs = firstRunInGroup ? switchMs : 0;
         const runSwitchCommands = firstRunInGroup ? serializeCommands(switchCommands).join("\n") : "";
-        slices.push({ ...run, startX: entry, endX: exit, moveSteps: steps, switchMs: runSwitchMs, switchCommands: runSwitchCommands, estimatedMs: (steps + paint) * inputCost + runSwitchMs });
+        slices.push({ ...run, startX: entry, endX: exit, moveSteps: steps, switchMs: runSwitchMs,
+          switchCommands: runSwitchCommands, estimatedMs: (steps + run.stamps) * inputCost + runSwitchMs });
         firstRunInGroup = false;
+        coarseMoves += steps;
+        coarsePaints += run.stamps;
         cursor = { x: exit, y: run.y };
         previous = selected;
       }
     }
   }
 
-  // Keep the original color/palette setup cost and waits; replace brush setup,
-  // cursor movement, and paint actions with the mixed run plan.
-  const initialBrushCommands = buildAutomaticBrushSetupCommands(onePixelProfile);
-  const paletteCommands = fixed.commands.slice(1 + initialBrushCommands.length).filter((command) =>
-    ["color", "paletteConfig", "basicPaletteConfig", "basicPaletteReset"].includes(command.type) ||
-    command.type === "wait");
-  const paletteMs = estimateRuntimeMs(paletteCommands, profile);
-  const moveMs = moveSteps * inputCost;
-  const paintMs = paintActions * inputCost;
+  const residualMap = pixelMap.map((row) => row.map((pixel) => ({ ...pixel })));
+  for (const run of coarseRuns) {
+    for (let x = Math.min(run.startX, run.endX); x <= Math.max(run.startX, run.endX); x += run.brushSize) {
+      const left = x - Math.floor(run.brushSize / 2);
+      const top = run.y - Math.floor(run.brushSize / 2);
+      for (let dy = 0; dy < run.brushSize; dy += 1) {
+        for (let dx = 0; dx < run.brushSize; dx += 1) {
+          const pixel = residualMap[top + dy]?.[left + dx];
+          if (pixel) { pixel.alpha = 0; pixel.colorIndex = -1; }
+        }
+      }
+    }
+  }
+  const residualPlan = generateScanlinePlan(residualMap, onePixelProfile);
+  const residualPath = measurePath(residualPlan.commands);
+  const residualColors = new Set(residualMap.flatMap((row) => row.filter((p) => p.alpha > 0 && p.colorIndex >= 0).map((p) => p.colorIndex)));
+  const residualBrushCommands = buildAutomaticBrushSetupCommands(onePixelProfile, previous, previous ? "remembered" : "default");
+  const residualBrushMs = residualColors.size > 0 ? estimateRuntimeMs(residualBrushCommands, profile) : 0;
+  if (residualColors.size > 0 && (!previous || previous.brushSize !== 1)) switchCount += 1;
+  const residualMoves = Math.abs(cursor.x - center.x) + Math.abs(cursor.y - center.y) + residualPath.moves;
+  const residualPaints = residualPath.paints;
+  const residualSelects = profile.colorMode === "mono" ? 0 : residualColors.size;
+  const coarseSelects = profile.colorMode === "mono" ? 0 : coarseColorIds.length;
+  const paletteMs = paletteConfigMs + (residualSelects + coarseSelects) * colorSelectMs;
+  const brushMs = coarseBrushMs + residualBrushMs;
+  const moveMs = (coarseMoves + residualMoves) * inputCost;
+  const paintMs = (coarsePaints + residualPaints) * inputCost;
   const candidateMs = paletteMs + brushMs + moveMs + paintMs;
   const mixedPlanUsed = candidateMs <= fixedMs;
+  const colorOrder = [...coarseColorIds.map((id) => analysis.runs.find((run) => run.colorIndex === id)?.colorHex ?? ""),
+    ...baselineOrder.filter((hex) => !coarseColorIds.some((id) => analysis.runs.find((run) => run.colorIndex === id)?.colorHex === hex))];
   if (!mixedPlanUsed) {
-    let fixedMoves = 0, fixedPaint = 0;
-    const body = fixed.commands.slice(1 + initialBrushCommands.length);
-    for (const command of body) {
-      if (command.type === "move") fixedMoves += Math.abs(command.dx) + Math.abs(command.dy);
-      else if (command.type === "line") {
-        const metrics = getLineCommandMetrics(command.dx, command.dy, command.stride ?? 1);
-        fixedMoves += metrics.steps;
-        fixedPaint += metrics.usesDiscreteStride ? metrics.drawCount : 1;
-      } else if (command.type === "draw" || command.type === "press") fixedPaint += 1;
-    }
-    const fixedBrushMs = estimateRuntimeMs(initialBrushCommands, profile);
-    const fixedMoveMs = fixedMoves * inputCost;
-    const fixedPaintMs = fixedPaint * inputCost;
-    return { estimatedOnly: true, fixedMs, totalMs: fixedMs, candidateMs, paletteMs: fixedMs - fixedBrushMs - fixedMoveMs - fixedPaintMs,
-      brushMs: fixedBrushMs, moveMs: fixedMoveMs, paintMs: fixedPaintMs, switchCount: 0,
+    return { estimatedOnly: true, fixedMs, totalMs: fixedMs, candidateMs, ...fixedCost, switchCount: 0,
       candidateSwitchCount: switchCount, savedMs: 0, recommended: false, mixedPlanUsed, colorOrder, slices,
-      assumptions: "混合候选慢于固定方案，因此预览时间回退为固定方案估时。切笔后网格原点对齐仍待实机验证。" };
+      assumptions: "混合候选慢于固定方案；采用时间已回退为固定方案估时。" };
   }
-  const totalMs = candidateMs;
-  return { estimatedOnly: true, fixedMs, totalMs, candidateMs, paletteMs, brushMs, moveMs, paintMs, switchCount,
-    candidateSwitchCount: switchCount, savedMs: fixedMs - totalMs, recommended: true, mixedPlanUsed, colorOrder, slices,
-    assumptions: "每格移动成本按当前笔刷网格跨度计为像素方向键次数；选笔后假设光标位置保留。切换后网格原点对齐尚未实测。等待时间按现有选笔宏计入。" };
+  return { estimatedOnly: true, fixedMs, totalMs: candidateMs, candidateMs, paletteMs, brushMs, moveMs, paintMs,
+    switchCount, candidateSwitchCount: switchCount, savedMs: fixedMs - candidateMs, recommended: true,
+    mixedPlanUsed, colorOrder, slices,
+    assumptions: "粗笔刷只覆盖完整同色色块，细节沿用现有1px扫描线；切笔后位置和新网格对齐尚待实测。" };
 }
