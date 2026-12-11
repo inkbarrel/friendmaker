@@ -1806,11 +1806,15 @@ function renderMixedBrushAnalysis(analysis) {
     const timing = analysis.timing;
     const time = (ms) => `${(ms / 60000).toFixed(1)} 分钟`;
     const comparison = document.createElement("p");
-    comparison.textContent = `固定 1px：${time(timing.fixedMs)} → 混合：${time(timing.totalMs)} · ${timing.switchCount} 次选笔`;
+    comparison.textContent = `固定 1px：${time(timing.fixedMs)} · 混合候选：${time(timing.candidateMs)} · 采用：${time(timing.totalMs)} · ${timing.mixedPlanUsed ? timing.switchCount : timing.candidateSwitchCount} 次选笔`;
     const cost = document.createElement("p");
     cost.textContent = `移动 ${time(timing.moveMs)} · 绘制 ${time(timing.paintMs)} · 选笔 ${time(timing.brushMs)} · 调色 ${time(timing.paletteMs)}`;
     const verdict = document.createElement("strong");
-    verdict.textContent = timing.recommended ? `理论节省 ${time(timing.savedMs)}` : "当前图片建议使用固定笔刷";
+    verdict.textContent = timing.mixedPlanUsed
+      ? `理论节省 ${time(timing.savedMs)}`
+      : `混合候选较慢；已回退为固定方案（候选 ${time(timing.candidateMs)}）`;
+    const colorOrder = document.createElement("p");
+    colorOrder.textContent = `先画大色块的颜色：${timing.colorOrder.join(" → ")}`;
     const details = document.createElement("details");
     const heading = document.createElement("summary");
     heading.textContent = "查看颜色／笔刷切片";
@@ -1820,7 +1824,7 @@ function renderMixedBrushAnalysis(analysis) {
       row.textContent = `${slice.colorHex} · ${slice.brushSize}px · ${slice.stamps} 次 · ${time(slice.estimatedMs)}`;
       details.append(row);
     }
-    panel.append(comparison, cost, verdict, details);
+    panel.append(comparison, cost, colorOrder, verdict, details);
   }
 }
 
