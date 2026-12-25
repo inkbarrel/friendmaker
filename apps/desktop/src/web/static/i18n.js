@@ -49,6 +49,16 @@ const TEMPLATE_CATEGORY_LABELS_EN = {
 };
 
 const TRANSLATIONS_EN = {
+  "笔刷与耗时明细": "Brush and timing details",
+  "混合笔刷 · 1 px 细节": "Mixed brushes · 1 px detail",
+  "白底、浅灰或棋盘格适用，透明 PNG 无需开启。": "For white, light gray or checkerboard backgrounds. Skip for transparent PNGs.",
+  "仅保留模板内区域。": "Only the area inside the template is kept.",
+  "仅在能省时时回中。": "Recenter only when faster.",
+  "拖入图片预览": "Drop an image to preview",
+  "可离线导入图片": "Import without a controller",
+  "保持光标居中，检查画笔和缩放。官方色请保留默认 9 个色槽。": "Leave the cursor centered. Check the pen and zoom. Keep the nine default slots for official colors.",
+  "导入后对比固定 1 px 耗时。": "Import to compare with fixed 1 px.",
+  "正在计算笔刷组合…": "Optimizing brushes…",
   "计算中…": "Calculating…",
   "待更新": "Update required",
   "设备使用中": "Device in use",
@@ -763,7 +773,7 @@ const DYNAMIC_PATTERNS = [
   [/^绘制已中断并保存恢复点：(\d+) \/ (\d+)。请先在 Switch 里保存，再手动重新进入绘画页后继续。$/u, "Drawing stopped and resume point saved: $1 / $2. Save on the Switch first, then manually re-enter the drawing page before continuing."],
   [/^绘制异常中断：(.+) 请先在 Switch 里保存，再手动重新进入绘画页后，从下方恢复任务继续。$/u, (_, detail) => `Drawing was interrupted by an error: ${translateText(detail)} Save on the Switch first, then manually re-enter the drawing page and continue from a resume task below.`],
   [/^这里显示程序当前使用的 7x12 官方色盘。当前这张图实际量化到了 (\d+) 个官方色，已高亮对应格子。$/u, "This shows the 7x12 official palette used by the program. This image quantized to $1 official colors, and those cells are highlighted."],
-  [/^这里完整列出这张图当前预览实际用到的全部颜色。当前共使用 (\d+) 个自动量化颜色，绘制时会按 9 槽一批写入自定义色槽。$/u, "This lists every color used by the current preview. It uses $1 auto-quantized colors and writes them to custom color slots in batches of 9 while drawing."],
+  [/^这里完整列出这张图当前预览实际用到的全部颜色。当前共使用 (\d+) 个自动量化颜色，绘制时会逐色写入自定义色槽并直接绘制。$/u, "This lists every color used by the current preview. It uses $1 auto-quantized colors and writes each color to a custom palette slot right before drawing it."],
   [/^当前会同时用于手柄测试、测速和正式绘制：稳定等待 (\d+)ms · 按键保持 (\d+)ms。$/u, "Current values apply to controller tests, timing tests, and live drawing: stability delay $1 ms · button hold $2 ms."],
   [/^当前动作测试会先套用 (.+)。$/u, "Action tests apply $1 first."],
   [/^按键保持 (\d+)ms · 稳定等待 (\d+)ms$/u, "Button hold $1 ms · stability delay $2 ms"],

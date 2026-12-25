@@ -109,6 +109,7 @@
       card.querySelector(".flow-node-title").textContent = node.title;
       card.querySelector(".flow-node-badge").textContent = node.badgeText;
       card.querySelector(".flow-node-summary").textContent = node.summaryText;
+      card.querySelector(".flow-node-select").title = [node.badgeText, node.summaryText].filter(Boolean).join(" · ");
       card.querySelector(".flow-node-summary").title = node.summaryText;
       const icon = card.querySelector(".flow-node-icon");
       let thumbnail = card.querySelector(".flow-node-thumb");

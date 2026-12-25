@@ -291,9 +291,14 @@ test("controller firmware routes palette menu navigation through reliable input"
     .exec(controllerSource)?.[0] ?? "";
 
   assert.match(configSource, /COLOR_PALETTE_MENU_INPUT_DELAY_MS = 150/u);
+  assert.match(configSource, /COLOR_PALETTE_EDITOR_RESET_LEFT_HOLD_MS = 4500/u);
   assert.match(senderSource, /from "\.\.\/protocol\/paletteTiming\.js"/u);
   assert.doesNotMatch(paletteBody, /coarseValueSteps/u);
   assert.doesNotMatch(paletteBody, /moveDirection\(\s*0,\s*1,/u);
+  assert.match(controllerSource, /srgbByteToLinear/u);
+  assert.match(controllerSource, /rgbToLinearHsv/u);
+  assert.match(controllerSource, /navigateToPaletteSlot/u);
+  assert.match(paletteBody, /rgbToLinearHsv\(red, green, blue\)/u);
   assert.match(
     paletteBody,
     /for \(uint16_t step = 0; step < valueDropSteps; step \+= 1\)[\s\S]*ControllerButton::DpadDown/u,

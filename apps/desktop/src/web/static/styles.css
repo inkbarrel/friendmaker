@@ -1396,6 +1396,10 @@ input[type="range"] {
 }
 
 .mixed-brush-analysis[hidden] { display: none; }
+.mixed-brush-analysis summary { cursor: pointer; padding: 6px 0; }
+.mixed-brush-analysis > strong { font-variant-numeric: tabular-nums; }
+.mixed-brush-analysis details { overflow-wrap: anywhere; }
+.mixed-brush-analysis details details[open] { max-height: 240px; overflow: auto; }
 .mixed-brush-analysis p { margin: 6px 0; }
 .mixed-brush-analysis table { width: 100%; border-collapse: collapse; }
 .mixed-brush-analysis th, .mixed-brush-analysis td { padding: 4px; text-align: right; }

@@ -209,3 +209,160 @@ test("palette previews never report more colors than the user selected", async (
     assert.equal(plan.paletteHexes.length, plan.usedColorIndexes.length);
   }
 });
+
+test("palette mode composites semi-transparent fringes onto white instead of darkening them", async () => {
+  const width = 32;
+  const height = 32;
+  const data = Buffer.alloc(width * height * 4);
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const offset = (y * width + x) * 4;
+      if (x < 16) {
+        // Semi-transparent dark anti-aliasing fringe (alpha=32 => composites to ~223 on white)
+        data[offset] = 0;
+        data[offset + 1] = 0;
+        data[offset + 2] = 0;
+        data[offset + 3] = 32;
+      } else {
+        data[offset] = 250;
+        data[offset + 1] = 240;
+        data[offset + 2] = 240;
+        data[offset + 3] = 255;
+      }
+    }
+  }
+
+  const input = await rawImageToPng({ width, height, channels: 4, data });
+  const profile = makeProfile({
+    canvasWidth: width,
+    canvasHeight: height,
+    brushSize: 1,
+    colorMode: "palette",
+    colorCount: 8,
+    palette: DEFAULT_PALETTE.slice(0, 8),
+  });
+  const pixelized = await pixelizeImage(input, profile);
+  const fringePixel = pixelized.pixelMap[8]?.[4];
+  assert.ok(fringePixel);
+  const fringeRgb = parseHexColor(fringePixel.colorHex);
+  // Composited on white, RGB(0,0,0,a=32) is RGB(223,223,223), never near-black.
+  assert.ok(fringeRgb.r >= 200 && fringeRgb.g >= 200 && fringeRgb.b >= 200);
+});
+
+test("low-color palette mode preserves bright vivid foreground tones alongside large dark backgrounds", async () => {
+  const width = 64;
+  const height = 64;
+  const data = Buffer.alloc(width * height * 4);
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const offset = (y * width + x) * 4;
+      let r = 20 + Math.floor((x / width) * 35);
+      let g = 18 + Math.floor((y / height) * 30);
+      let b = 32 + Math.floor(((x + y) / (width + height)) * 35);
+
+      if (x >= 10 && x < 24 && y >= 10 && y < 24) {
+        // Warm peach skin patch
+        r = 248;
+        g = 188;
+        b = 148;
+      } else if (x >= 34 && x < 48 && y >= 10 && y < 24) {
+        // Vivid pink hair patch
+        r = 235;
+        g = 90;
+        b = 145;
+      } else if (x >= 22 && x < 36 && y >= 34 && y < 48) {
+        // Bright sky blue patch
+        r = 80;
+        g = 175;
+        b = 245;
+      }
+
+      data[offset] = r;
+      data[offset + 1] = g;
+      data[offset + 2] = b;
+      data[offset + 3] = 255;
+    }
+  }
+
+  const input = await rawImageToPng({ width, height, channels: 4, data });
+  const profile = makeProfile({
+    canvasWidth: width,
+    canvasHeight: height,
+    brushSize: 1,
+    colorMode: "palette",
+    colorCount: 8,
+    palette: DEFAULT_PALETTE.slice(0, 8),
+  });
+  const pixelized = await pixelizeImage(input, profile);
+  const skin = parseHexColor(pixelized.pixelMap[16]![16]!.colorHex);
+  const pink = parseHexColor(pixelized.pixelMap[16]![40]!.colorHex);
+  const blue = parseHexColor(pixelized.pixelMap[40]![28]!.colorHex);
+
+  assert.ok(skin.r > 210 && skin.g > 150, `expected bright warm skin, got ${JSON.stringify(skin)}`);
+  assert.ok(pink.r > 190 && pink.r - pink.g > 80, `expected vivid pink, got ${JSON.stringify(pink)}`);
+  assert.ok(blue.b > 200 && blue.b - blue.r > 100, `expected bright blue, got ${JSON.stringify(blue)}`);
+});
+
+test("low-color palette mode preserves minority warm hues against a large saturated cool background", async () => {
+  const width = 64;
+  const height = 64;
+  const data = Buffer.alloc(width * height * 4);
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const offset = (y * width + x) * 4;
+      // Large vibrant cool blue/violet gradient backdrop (>75% of canvas)
+      let r = 24 + Math.floor((y / height) * 95);
+      let g = 70 + Math.floor((y / height) * 45);
+      let b = 225 - Math.floor((x / width) * 60);
+
+      if (x >= 20 && x < 44 && y >= 24 && y < 48) {
+        // Dark neutral clothing
+        r = 46;
+        g = 42;
+        b = 54;
+      }
+      if (x >= 24 && x < 34 && y >= 14 && y < 24) {
+        // Smaller warm amber/brown hair region (~2.4% of canvas)
+        r = 165;
+        g = 102;
+        b = 84;
+      }
+      if (x >= 34 && x < 44 && y >= 14 && y < 24) {
+        // Smaller warm rose/burgundy accent (~2.4% of canvas)
+        r = 148;
+        g = 72;
+        b = 92;
+      }
+
+      data[offset] = r;
+      data[offset + 1] = g;
+      data[offset + 2] = b;
+      data[offset + 3] = 255;
+    }
+  }
+
+  const input = await rawImageToPng({ width, height, channels: 4, data });
+  const profile = makeProfile({
+    canvasWidth: width,
+    canvasHeight: height,
+    brushSize: 1,
+    colorMode: "palette",
+    colorCount: 8,
+    palette: DEFAULT_PALETTE.slice(0, 8),
+  });
+  const pixelized = await pixelizeImage(input, profile);
+  const warmHair = parseHexColor(pixelized.pixelMap[18]![28]!.colorHex);
+  const warmRose = parseHexColor(pixelized.pixelMap[18]![38]!.colorHex);
+
+  assert.ok(
+    warmHair.r > warmHair.b + 20,
+    `expected warm foreground hair slot to stay warm (r > b + 20), got ${JSON.stringify(warmHair)}`,
+  );
+  assert.ok(
+    warmRose.r > warmRose.b + 10,
+    `expected warm rose accent to avoid collapsing into cool blue/grey, got ${JSON.stringify(warmRose)}`,
+  );
+});

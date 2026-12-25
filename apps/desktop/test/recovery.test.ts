@@ -110,10 +110,8 @@ function expectedBrushSetupPrefix(
 
   commands.push("BTN A");
   commands.push("W 150");
-  commands.push("BTN A");
-  commands.push("W 150");
-  commands.push("BTN A");
-  commands.push("W 3000");
+  commands.push("BTN B");
+  commands.push("W 1000");
   return commands;
 }
 
@@ -164,9 +162,9 @@ test("mono resume segments keep the first draw command when the segment already 
     "W 500",
   ]);
   assert.deepEqual(segment.firstCanvasPosition, { x: 2, y: 0 });
-  assert.equal(segment.bodyStartCommandIndex, 13);
+  assert.equal(segment.bodyStartCommandIndex, 11);
   assert.equal(commands[segment.bodyStartCommandIndex], "P");
-  assert.equal(segment.commandEndExclusive, 14);
+  assert.equal(segment.commandEndExclusive, 12);
 });
 
 test("official and palette resume segments rebuild only unfinished color slots", () => {
@@ -220,28 +218,27 @@ test("official and palette resume segments rebuild only unfinished color slots",
   });
   const palettePlan = generateScanlinePlan(pixelMap, paletteProfile);
   const paletteSegments = palettePlan.resumePlan.segments;
+  const paletteCommands = serializeCommands(palettePlan.commands);
 
+  assert.equal(paletteCommands.some((command) => command.startsWith("C ")), false);
   assert.deepEqual(
     paletteSegments[0]?.resumePrefixCommands.slice(0, expectedSquarePrefix.length),
     expectedSquarePrefix,
   );
-  assert.match(paletteSegments[0]?.resumePrefixCommands[expectedSquarePrefix.length] ?? "", /^PC 0 /u);
-  assert.match(paletteSegments[0]?.resumePrefixCommands[expectedSquarePrefix.length + 1] ?? "", /^PC 1 /u);
+  assert.match(paletteSegments[0]?.resumePrefixCommands[expectedSquarePrefix.length] ?? "", /^PC 8 /u);
+  assert.equal(paletteSegments[0]?.resumePrefixCommands.length, expectedSquarePrefix.length + 2);
+  assert.equal(paletteSegments[0]?.resumePrefixCommands.at(-1), "W 500");
   assert.deepEqual(
     paletteSegments[1]?.resumePrefixCommands.slice(0, expectedSquarePrefix.length),
     expectedSquarePrefix,
   );
-  assert.match(paletteSegments[1]?.resumePrefixCommands[expectedSquarePrefix.length] ?? "", /^PC 1 /u);
-  assert.match(paletteSegments[1]?.resumePrefixCommands[expectedSquarePrefix.length + 1] ?? "", /^PC 2 /u);
-  assert.equal(
-    paletteSegments[1]?.resumePrefixCommands.some((command) => /^PC 0 /u.test(command)),
-    false,
-  );
-  assert.equal(
-    paletteSegments[1]?.resumePrefixCommands.at(-2),
-    "C 1",
-  );
+  assert.match(paletteSegments[1]?.resumePrefixCommands[expectedSquarePrefix.length] ?? "", /^PC 8 /u);
+  assert.equal(paletteSegments[1]?.resumePrefixCommands.length, expectedSquarePrefix.length + 2);
   assert.equal(paletteSegments[1]?.resumePrefixCommands.at(-1), "W 500");
+  assert.notEqual(
+    paletteSegments[1]?.resumePrefixCommands[expectedSquarePrefix.length],
+    paletteSegments[0]?.resumePrefixCommands[expectedSquarePrefix.length],
+  );
 });
 
 test("recovery execution plan redraws the current failed color segment and still reaches the original total", async () => {

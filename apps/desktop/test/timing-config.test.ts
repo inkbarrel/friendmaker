@@ -133,7 +133,7 @@ test("scanline and recovery plans preserve profile timing in CFG INPUT", () => {
   });
 
   assert.equal(commands[0], "CFG INPUT 65 170 2400");
-  assert.deepEqual(commands.slice(1, 13), [
+  assert.deepEqual(commands.slice(1, 11), [
     "BTN X",
     "W 150",
     "BTN X",
@@ -142,14 +142,12 @@ test("scanline and recovery plans preserve profile timing in CFG INPUT", () => {
     "W 150",
     "BTN A",
     "W 150",
-    "BTN A",
-    "W 150",
-    "BTN A",
-    "W 3000",
+    "BTN B",
+    "W 1000",
   ]);
   assert.equal(scanlinePlan.resumePlan.inputConfigCommand, "CFG INPUT 65 170 2400");
   assert.equal(recoveryPlan.commands[0], "CFG INPUT 65 170 2400");
-  assert.deepEqual(recoveryPlan.commands.slice(1, 13), [
+  assert.deepEqual(recoveryPlan.commands.slice(1, 11), [
     "BTN X",
     "W 150",
     "BTN X",
@@ -158,10 +156,8 @@ test("scanline and recovery plans preserve profile timing in CFG INPUT", () => {
     "W 150",
     "BTN A",
     "W 150",
-    "BTN A",
-    "W 150",
-    "BTN A",
-    "W 3000",
+    "BTN B",
+    "W 1000",
   ]);
 });
 
@@ -260,7 +256,9 @@ test("estimated runtime keeps official basic palette state between BC commands",
     basicPaletteConfigCommand(0, 0, 11),
   ];
 
-  assert.equal(estimateRuntimeMs(commands, profile), 19_780);
+  // Second BC on the same active slot skips the 18-down + 8-up reset (saving 6240ms)
+  // and keeps the remembered grid cell (0, 11).
+  assert.equal(estimateRuntimeMs(commands, profile), 13_540);
 });
 
 test("/api/generate rejects unsupported round large-brush requests", async (t) => {

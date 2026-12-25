@@ -257,15 +257,22 @@ test("time-saving recenter waits until after the first post-color-select move", 
 
   const plan = generateScanlinePlan(pixelMap, profile, "scanline", "time-saving");
   const serialized = serializeCommands(plan.commands);
-  const colorSelectIndex = serialized.indexOf("C 1");
-  const firstRecenterAfterColorSelect = serialized.indexOf("STICK -1 0 2000", colorSelectIndex);
+  const pcIndexes = serialized
+    .map((command, index) => (command.startsWith("PC 8 ") ? index : -1))
+    .filter((index) => index >= 0);
+  const secondPaletteConfigIndex = pcIndexes[1] ?? -1;
+  const firstRecenterAfterColorSelect = serialized.indexOf(
+    "STICK -1 0 2000",
+    secondPaletteConfigIndex,
+  );
 
-  assert.ok(colorSelectIndex >= 0, "expected second palette slot selection");
-  assert.equal(serialized[colorSelectIndex + 1], "W 500");
-  assert.notEqual(serialized[colorSelectIndex + 2], "STICK -1 0 2000");
-  assert.match(serialized[colorSelectIndex + 2] ?? "", /^M /u);
+  assert.equal(serialized.some((command) => command.startsWith("C ")), false);
+  assert.ok(secondPaletteConfigIndex >= 0, "expected second custom palette slot config");
+  assert.equal(serialized[secondPaletteConfigIndex + 1], "W 500");
+  assert.notEqual(serialized[secondPaletteConfigIndex + 2], "STICK -1 0 2000");
+  assert.match(serialized[secondPaletteConfigIndex + 2] ?? "", /^M /u);
   assert.ok(
-    firstRecenterAfterColorSelect > colorSelectIndex + 3,
+    firstRecenterAfterColorSelect > secondPaletteConfigIndex + 3,
     "expected recenter to remain available after the first post-color-select paint",
   );
   assert.equal(plan.recenterStats.recenterCount, 1);

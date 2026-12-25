@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { DEFAULT_PROFILE } from "../apps/desktop/src/config/defaultProfile.js";
 import { applyCliOptions } from "../apps/desktop/src/cli/args.js";
 import { generateDrawPlan } from "../apps/desktop/src/app/generateDrawPlan.js";
-import { analyzeMixedBrush, estimateMixedBrush } from "../apps/desktop/src/app/mixedBrush.js";
+import { generateMixedBrushPlan, verifyMixedBrushCommands } from "../apps/desktop/src/app/mixedBrush.js";
 
 const output = path.resolve(process.argv[2] || "tmp/mixed-brush-report");
 await mkdir(output, { recursive: true });
@@ -22,15 +22,27 @@ for (const [index, sample] of samples.entries()) {
   const original = await sharp(sample.source).resize(256, 256, { fit: "contain" }).png().toBuffer();
   await writeFile(path.join(output, `${index}-source.png`), original);
   const plan = await generateDrawPlan(sample.source, profile, 2);
-  const analysis = analyzeMixedBrush(plan.pixelMap);
-  const timing = estimateMixedBrush(analysis, plan.pixelMap, profile);
+  const mixedPlan = generateMixedBrushPlan(plan.pixelMap, profile);
+  const analysis = mixedPlan.analysis;
+  const timing = mixedPlan.timing;
+  const verification = verifyMixedBrushCommands(mixedPlan.commands, plan.pixelMap, profile);
+  if (!verification.exact) {
+    throw new Error(`Pixel verification failed for ${sample.name}: ${JSON.stringify(verification)}`);
+  }
   await writeFile(path.join(output, `${index}-target.png`), plan.previewPng);
   // Color identifies the size of the brush covering each pixel.
   const colors: Record<number, string> = {27:"#5277cc",19:"#7b59b5",13:"#bd5f9c",7:"#d68e46",3:"#6aaf63",1:"#334155"};
-  const coverage = svg(analysis.runs.map((run) => `<rect x="${Math.min(run.startX,run.endX)-Math.floor(run.brushSize/2)}" y="${run.y-Math.floor(run.brushSize/2)}" width="${Math.abs(run.endX-run.startX)+run.brushSize}" height="${run.brushSize}" fill="${colors[run.brushSize]}"/>`).join(""));
+  const coverage = svg(analysis.runs.map((run) => {
+    const r = Math.floor(run.brushSize / 2);
+    const x = Math.min(run.startX, run.endX) - r;
+    const y = Math.min(run.y, run.endY ?? run.y) - r;
+    const w = Math.abs(run.endX - run.startX) + run.brushSize;
+    const h = Math.abs((run.endY ?? run.y) - run.y) + run.brushSize;
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${colors[run.brushSize]}"/>`;
+  }).join(""));
   await sharp(coverage).png().toFile(path.join(output, `${index}-slices.png`));
   await writeFile(path.join(output, `${index}-slices.json`), JSON.stringify(timing, null, 2));
-  const result = { name: sample.name, index, fixedMinutes: timing.fixedMs/60000, candidateMinutes: timing.candidateMs/60000, mixedMinutes: timing.totalMs/60000, finePixels: plan.pixelMap.reduce((sum,row)=>sum+row.filter(pixel=>pixel.alpha>0&&pixel.colorIndex>=0).length,0)-analysis.groups.filter(group=>group.brushSize>1).reduce((sum,group)=>sum+group.pixels,0),
+  const result = { name: sample.name, index, exactVerified: verification.exact, commandCount: mixedPlan.commands.length, fixedCommandCount: plan.commands.length, fixedMinutes: timing.fixedMs/60000, candidateMinutes: timing.candidateMs/60000, mixedMinutes: timing.totalMs/60000, finePixels: plan.pixelMap.reduce((sum,row)=>sum+row.filter(pixel=>pixel.alpha>0&&pixel.colorIndex>=0).length,0)-analysis.groups.filter(group=>group.brushSize>1).reduce((sum,group)=>sum+group.pixels,0),
     moveMinutes:timing.moveMs/60000,paintMinutes:timing.paintMs/60000,brushMinutes:timing.brushMs/60000,paletteMinutes:timing.paletteMs/60000,
     switchCount: timing.switchCount, savingPercent: (1-timing.totalMs/timing.fixedMs)*100, slices: timing.slices };
   results.push(result);

@@ -35,6 +35,7 @@ class SwitchController {
  private:
   ControllerTransport &transport_;
   bool paused_ = false;
+  int activePaletteSlot_ = -1;
   uint8_t basicPaletteSlotRows_[9] = {};
   uint8_t basicPaletteSlotCols_[9] = {};
   bool basicPaletteTrackingReady_ = false;
@@ -43,4 +44,5 @@ class SwitchController {
   uint16_t homeMs_ = HOME_DURATION_MS;
 
   void waitUntilReady() const;
+  bool navigateToPaletteSlot(int slotIndex);
 };

@@ -315,7 +315,7 @@ const state = {
     benchmark: {
       status: "idle",
       detail:
-        "点任意一个测试后，这里会显示这组参数大概有多快、是否顺利跑完，以及设备最后一次返回了什么。",
+        "",
       label: "快速检查（标准方圈）",
       buttonPressDuration: 65,
       inputDelay: 45,
@@ -1056,8 +1056,9 @@ els.brushShapeSelect.addEventListener("change", () => {
 });
 
 document.getElementById("drawing-strategy-select").addEventListener("change", (event) => {
-  state.studio.drawingStrategy = event.target.value === "mixed-1-preview" ? "mixed-1-preview" : "fixed";
-  if (state.studio.drawingStrategy === "mixed-1-preview") {
+  const isMixed = event.target.value === "mixed-1" || event.target.value === "mixed-1-preview";
+  state.studio.drawingStrategy = isMixed ? "mixed-1" : "fixed";
+  if (isMixed) {
     state.studio.brushSize = 1;
     state.studio.brushShape = "square";
   }
@@ -1777,8 +1778,10 @@ function renderMixedBrushAnalysis(analysis) {
   const panel = document.getElementById("mixed-brush-analysis");
   panel.replaceChildren();
   if (!analysis) return;
-  const title = document.createElement("strong");
-  title.textContent = "混合笔刷覆盖分析 · 仅预览";
+  const breakdown = document.createElement("details");
+  const label = document.createElement("summary");
+  label.textContent = "笔刷与耗时明细";
+  breakdown.append(label);
   const summary = document.createElement("p");
   summary.textContent = `覆盖 ${analysis.totalPixels} 像素 · ${analysis.totalStamps} 次盖印 · 比逐像素少 ${analysis.savedStamps} 次`;
   const table = document.createElement("table");
@@ -1800,32 +1803,35 @@ function renderMixedBrushAnalysis(analysis) {
   }
   const note = document.createElement("p");
   note.className = "hint";
-  note.textContent = "切笔、移动与绘制按理论模型估算，实机定位待验证。";
-  panel.append(title, summary, table, note);
+  note.textContent = analysis.timing?.assumptions || "大笔无损铺底 + 1 像素补细节，支持断点恢复。";
+  breakdown.append(summary, table, note);
   if (analysis.timing) {
     const timing = analysis.timing;
-    const time = (ms) => `${(ms / 60000).toFixed(1)} 分钟`;
+    const time = (ms) => [Math.floor(Math.round(ms / 1000) / 3600), Math.floor(Math.round(ms / 1000) / 60) % 60, Math.round(ms / 1000) % 60].map((n) => String(n).padStart(2, "0")).join(":");
     const comparison = document.createElement("p");
-    comparison.textContent = `固定 1px：${time(timing.fixedMs)} · 混合候选：${time(timing.candidateMs)} · 采用估时：${time(timing.totalMs)} · ${timing.mixedPlanUsed ? timing.switchCount : timing.candidateSwitchCount} 次选笔`;
+    comparison.textContent = `固定 1px：${time(timing.fixedMs)} · 混合方案：${time(timing.totalMs)} · ${timing.mixedPlanUsed ? timing.switchCount : 0} 次选笔`;
     const cost = document.createElement("p");
     cost.textContent = `移动 ${time(timing.moveMs)} · 绘制 ${time(timing.paintMs)} · 选笔 ${time(timing.brushMs)} · 调色 ${time(timing.paletteMs)}`;
     const verdict = document.createElement("strong");
+    const pct = timing.fixedMs > 0 ? ((timing.savedMs / timing.fixedMs) * 100).toFixed(1) : "0.0";
     verdict.textContent = timing.mixedPlanUsed
-      ? `候选估时节省 ${time(timing.savedMs)}（尚未实机执行）`
-      : `混合候选较慢；采用固定方案估时（候选 ${time(timing.candidateMs)}）`;
+      ? `${time(timing.totalMs)} · 省时 ${pct}%`
+      : `${time(timing.totalMs)} · 已回退至固定 1 px`;
     const colorOrder = document.createElement("p");
-    colorOrder.textContent = `先画大色块的颜色：${timing.colorOrder.join(" → ")}`;
+    colorOrder.textContent = `绘制颜色顺序：${timing.colorOrder.join(" → ")}`;
     const details = document.createElement("details");
     const heading = document.createElement("summary");
-    heading.textContent = "查看颜色／笔刷切片";
+    heading.textContent = `切片（${timing.slices.length > 120 ? "前 120 / " : ""}${timing.slices.length} 段）`;
     details.append(heading);
-    for (const slice of timing.slices) {
+    for (const slice of timing.slices.slice(0, 120)) {
       const row = document.createElement("p");
       row.textContent = `${slice.colorHex} · ${slice.brushSize}px · ${slice.stamps} 次 · ${time(slice.estimatedMs)}`;
       details.append(row);
     }
-    panel.append(comparison, cost, colorOrder, verdict, details);
+    panel.append(verdict);
+    breakdown.append(comparison, cost, colorOrder, details);
   }
+  panel.append(breakdown);
 }
 
 function renderPreviewBounds(profile, imageBounds) {
@@ -1983,10 +1989,6 @@ async function refreshStudioPreview() {
 }
 
 async function executeStudioCommands({ logPrefix }) {
-  if (state.studio.drawingStrategy === "mixed-1-preview") {
-    appendLog(els.studioLogOutput, "混合笔刷目前仅支持覆盖预览，请切回固定笔刷后绘制。");
-    return false;
-  }
   if (!hasCurrentDrawingPlan() || !workflowState.startConfirmed) {
     switchPage("studio-execute");
     appendLog(els.studioLogOutput, "请先更新预览并确认画布中心起点。");
@@ -3660,12 +3662,12 @@ function renderStudioConnectionStatus() {
   if (ready) {
     tone = "success";
     pill = "已连接";
-    title = "手柄已连接，可以开始绘制";
+    title = "手柄已就绪";
     detail = `当前开发板已经处于可发送状态，可以把绘制脚本发到 ${state.selectedPortPath || "串口设备"}。`;
   } else {
     tone = "warning";
     pill = "需要测试";
-    title = "需要先进行手柄测试";
+    title = "手柄未就绪";
     detail =
       connected || auth || discoverable
         ? "开发板已经开始和 Switch 握手，但还没有到“已就绪”。请先到“手柄测试”页把连接跑通。"
@@ -3675,7 +3677,8 @@ function renderStudioConnectionStatus() {
   els.studioConnectionCard.className = `studio-connection-card studio-connection-${tone}`;
   els.studioConnectionPill.textContent = pill;
   els.studioConnectionTitle.textContent = title;
-  els.studioConnectionDetail.textContent = detail;
+  els.studioConnectionDetail.textContent = "";
+  els.studioConnectionTitle.title = detail;
   syncDesktopShellUi();
   syncGuidedWorkflow();
 }
@@ -3739,22 +3742,22 @@ function renderStudioExecutionStatus() {
       }`;
       break;
     case "paused":
-      els.studioExecutionStatus.textContent = `绘制已暂停：${execution.completedCommands} / ${execution.totalCommands}。如果你刚点了暂停，看到 Switch 还会把最后一条已发出的命令跑完，这是正常现象。`;
+      els.studioExecutionStatus.textContent = `绘制已暂停：${execution.completedCommands} / ${execution.totalCommands}`;
       break;
     case "stopping":
-      els.studioExecutionStatus.textContent = `正在中断绘制：${execution.completedCommands} / ${execution.totalCommands}。Switch 还会先跑完当前命令，然后保存恢复点；如果长时间卡在这里，下面会出现应急按钮。`;
+      els.studioExecutionStatus.textContent = `正在中断绘制：${execution.completedCommands} / ${execution.totalCommands} · 等待保存恢复点`;
       break;
     case "completed":
       els.studioExecutionStatus.textContent = `绘制已完成：${execution.completedCommands} / ${execution.totalCommands}`;
       break;
     case "stopped":
-      els.studioExecutionStatus.textContent = `绘制已中断并保存恢复点：${execution.completedCommands} / ${execution.totalCommands}。请先在 Switch 里保存，再手动重新进入绘画页后继续；恢复时会自动重新切到上次保存的笔刷。`;
+      els.studioExecutionStatus.textContent = `绘制已中断并保存恢复点：${execution.completedCommands} / ${execution.totalCommands}。请先在 Switch 里保存，再手动重新进入绘画页后继续。`;
       break;
     case "failed":
-      els.studioExecutionStatus.textContent = `绘制异常中断：${execution.error ?? "请查看执行日志。"} 请先在 Switch 里保存，再手动重新进入绘画页后，从下方恢复任务继续；恢复时会自动重新切到上次保存的笔刷。`;
+      els.studioExecutionStatus.textContent = `绘制异常中断：${execution.error ?? "请查看执行日志。"} 请先在 Switch 里保存，再手动重新进入绘画页后，从下方恢复任务继续。`;
       break;
     default:
-      els.studioExecutionStatus.textContent = "当前未开始绘制。";
+      els.studioExecutionStatus.textContent = "";
       break;
   }
   syncDesktopShellUi();
@@ -3819,7 +3822,7 @@ function renderOfficialPalettePreview() {
 
   if (isPaletteMode && generatedPalette.length > 0) {
     els.officialPaletteSummary.textContent =
-      `这里完整列出这张图当前预览实际用到的全部颜色。当前共使用 ${generatedPalette.length} 个自动量化颜色，绘制时会按 9 槽一批写入自定义色槽。`;
+      `这里完整列出这张图当前预览实际用到的全部颜色。当前共使用 ${generatedPalette.length} 个自动量化颜色，绘制时会逐色写入自定义色槽并直接绘制。`;
     els.officialPaletteGrid.innerHTML = "";
 
     generatedPalette.forEach((colorHex, index) => {
@@ -3878,16 +3881,24 @@ function syncStudioUi() {
   const controllerReady = isControllerReadyForStudio();
   const hasImage = Boolean(state.imageDataUrl);
   const executionActive = isStudioExecutionActive();
-  const mixedPreview = state.studio.drawingStrategy === "mixed-1-preview";
+  const isMixedStrategy =
+    state.studio.drawingStrategy === "mixed-1" ||
+    state.studio.drawingStrategy === "mixed-1-preview";
   const strategySelect = document.getElementById("drawing-strategy-select");
-  strategySelect.value = state.studio.drawingStrategy;
+  strategySelect.value = isMixedStrategy ? "mixed-1" : "fixed";
   strategySelect.disabled = state.studio.busy || executionActive;
   const mixedAnalysis = document.getElementById("mixed-brush-analysis");
-  mixedAnalysis.hidden = !mixedPreview;
-  if (mixedPreview && !hasCurrentDrawingPlan()) {
-    if (state.studio.generatedRequestKey !== currentStudioGenerationKey()) {
-      mixedAnalysis.textContent = "混合笔刷仅预览：大笔铺色，1 像素补细节。正在等待当前图片的覆盖分析。";
+  if (!isMixedStrategy) {
+    mixedAnalysis.hidden = true;
+  } else {
+    if (!state.imageDataUrl) {
+      mixedAnalysis.textContent = "";
+    } else if (!hasCurrentDrawingPlan() && state.studio.generatedRequestKey !== currentStudioGenerationKey()) {
+      mixedAnalysis.textContent = "正在计算笔刷组合…";
+    } else if (hasCurrentDrawingPlan() && !state.studio.generatedStats?.mixedBrush) {
+      mixedAnalysis.textContent = "当前后端未返回混合笔刷数据，请重启 Friend Maker 服务后重试。";
     }
+    mixedAnalysis.hidden = mixedAnalysis.childNodes.length === 0;
   }
   const executionPaused = state.studio.execution.status === "paused";
   const executionRunning = state.studio.execution.status === "running";
@@ -3915,7 +3926,7 @@ function syncStudioUi() {
       buttonBrushShape === normalizeBrushShapeValue(state.studio.brushShape) &&
       buttonBrushSize === Number(state.studio.brushSize);
     button.classList.toggle("active", isSelected);
-    button.disabled = state.studio.busy || executionActive || mixedPreview;
+    button.disabled = state.studio.busy || executionActive || isMixedStrategy;
     button.setAttribute("aria-pressed", isSelected ? "true" : "false");
   });
   syncStudioTemplateOptions();
@@ -3941,7 +3952,7 @@ function syncStudioUi() {
   els.sizeSelect.disabled = state.studio.busy || executionActive;
   els.brushSizeSelect.disabled = state.studio.busy || executionActive;
   els.brushShapeSelect.disabled = state.studio.busy || executionActive;
-  if (mixedPreview) {
+  if (isMixedStrategy) {
     els.brushSizeSelect.disabled = true;
     els.brushShapeSelect.disabled = true;
   }
@@ -3965,7 +3976,6 @@ function syncStudioUi() {
   els.quickStartButton.textContent = "一键开始绘制";
   els.executeButton.textContent = "执行现有脚本";
   els.quickStartButton.disabled =
-    mixedPreview ||
     state.studio.busy ||
     executionActive ||
     !hasImage ||
@@ -3974,7 +3984,6 @@ function syncStudioUi() {
     !workflowState.startConfirmed ||
     unsupportedSelectedBrush;
   els.executeButton.disabled =
-    mixedPreview ||
     state.studio.busy ||
     executionActive ||
     !hasCurrentDrawingPlan() ||
@@ -4002,7 +4011,7 @@ function syncStudioUi() {
   }
 
   if (!hasImage) {
-    els.executionHint.textContent = "请先导入一张图片，然后可以直接点“一键开始绘制”。";
+    els.executionHint.textContent = "请先导入图片";
     renderStudioConnectionStatus();
     return;
   }
@@ -4018,7 +4027,7 @@ function syncStudioUi() {
 
   if (!state.ports.length) {
     els.executionHint.textContent =
-      "还没有检测到串口设备。请确认使用可传输数据的 USB 线、重新插拔 ESP32；在刷入固件页确认 PlatformIO 就绪后可安装 CP210x 或 CH340/CH341 驱动。";
+      "未检测到串口，请检查 USB 连接和驱动。";
     renderStudioConnectionStatus();
     return;
   }
@@ -4031,7 +4040,7 @@ function syncStudioUi() {
 
   if (!controllerReady) {
     els.executionHint.textContent =
-      "串口设备已经选好，但手柄还没到“已就绪”。请先去“手柄测试”页完成连接。";
+      "";
     renderStudioConnectionStatus();
     return;
   }
@@ -4216,9 +4225,9 @@ function syncTimingLabUi() {
   const inputDelayGuide = describeInputDelaySetting(inputTiming.inputDelay);
   const buttonPressGuide = describeButtonPressSetting(inputTiming.buttonPressDuration);
   els.timingInputDelayBadge.textContent = inputDelayGuide.badge;
-  els.timingInputDelayTip.textContent = inputDelayGuide.tip;
+  els.timingInputDelayTip.textContent = '转向漂移时增加 1–3 ms';
   els.timingButtonPressBadge.textContent = buttonPressGuide.badge;
-  els.timingButtonPressTip.textContent = buttonPressGuide.tip;
+  els.timingButtonPressTip.textContent = '漏按时增加 1–3 ms';
   els.timingBenchmarkStandardSummary.textContent = formatTimingBenchmarkSummary(
     TIMING_BENCHMARK_MODES.standard,
     inputTiming,
@@ -4242,13 +4251,13 @@ function syncTimingLabUi() {
   els.timingReproBenchmarkButton.disabled = !canSendTimingCommands;
 
   if (!hasPort) {
-    els.timingStatusHint.textContent = "先在上面选一个串口设备，再开始试动作或跑测试。";
+    els.timingStatusHint.textContent = "请选择串口";
   } else if (!controllerReady) {
     els.timingStatusHint.textContent =
-      "串口已经选好。下一步去“手柄测试”页把手柄连到“已就绪”，再回来调参数。";
+      "请先连接手柄";
   } else {
     els.timingStatusHint.textContent =
-      "现在发出的每个测试都会先套用当前参数。建议先试 1 格，再跑“快速检查”，最后再决定要不要跑长测。";
+      "手柄已就绪";
   }
 
   renderTimingBenchmarkResult();
@@ -5499,7 +5508,7 @@ function syncWorkflowGraph() {
     window.FriendMakerFlowGraph.render({ ...workflow, nodes: translatedNodes });
     document.getElementById("workflow-next-hint").textContent = t(
       workflow.active ? "绘图任务进行中，可在执行页暂停或保存恢复点。" :
-      !state.imageDataUrl ? "随时导入图片，准备好后连接手柄。" :
+      !state.imageDataUrl ? "可离线导入图片" :
       !workflow.validPlan ? "调整图片后，请先更新预览。" :
       !workflow.ready ? "预览已就绪，连接手柄后即可绘图。" : "前置条件已满足，请确认画布中心后开始绘制。"
     );
@@ -5531,7 +5540,7 @@ function syncWorkflowGraph() {
     origin.checked = workflowState.startConfirmed;
     origin.disabled = workflow.active || state.studio.busy;
     const designCTA = document.getElementById("design-to-execute-button");
-    designCTA.disabled = workflow.active || state.studio.busy || !state.imageDataUrl || state.studio.drawingStrategy === "mixed-1-preview";
+    designCTA.disabled = workflow.active || state.studio.busy || !state.imageDataUrl;
     document.getElementById("design-generate-button").disabled = els.generateButton.disabled || !state.imageDataUrl;
     document.getElementById("execute-runtime").textContent = getCurrentRuntimeLabel();
     document.getElementById("execute-command-count").textContent = String(state.commands.length);

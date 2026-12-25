@@ -6,8 +6,9 @@ import os from "node:os";
 import { readFile, rm } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { generateDrawPlan } from "../app/generateDrawPlan.js";
-import { analyzeMixedBrush, estimateMixedBrush } from "../app/mixedBrush.js";
+import { calculatePathStats, generateDrawPlan } from "../app/generateDrawPlan.js";
+import { generateMixedBrushPlan } from "../app/mixedBrush.js";
+import { serializeCommands } from "../protocol/serializer.js";
 import { buildRecoveryExecutionPlan, deriveResumeProgress } from "../app/recovery.js";
 import {
   getUnsupportedBrushShapeMessage,
@@ -234,8 +235,12 @@ interface ManagedExecution {
   sender: SenderControls | null;
   progressMap: number[] | null;
   recoverySession: RecoverySessionRecord | null;
+  lastRecoveryPersistAt: number;
+  recoveryPersistChain: Promise<void>;
   completionPromise: Promise<void> | null;
 }
+
+const RECOVERY_PROGRESS_PERSIST_INTERVAL_MS = 2_000;
 
 let executionCounter = 0;
 
@@ -256,6 +261,8 @@ function createEmptyExecution(): ManagedExecution {
     sender: null,
     progressMap: null,
     recoverySession: null,
+    lastRecoveryPersistAt: 0,
+    recoveryPersistChain: Promise.resolve(),
     completionPromise: null,
   };
 }
@@ -1243,6 +1250,22 @@ function snapshotManagedExecution(execution: ManagedExecution = managedExecution
   };
 }
 
+function persistRecoverySessionSerialized(execution: ManagedExecution): Promise<void> {
+  const session = execution.recoverySession;
+  if (!session) {
+    return execution.recoveryPersistChain;
+  }
+
+  execution.lastRecoveryPersistAt = Date.now();
+  const nextWrite = execution.recoveryPersistChain
+    .catch(() => undefined)
+    .then(async () => {
+      await webRuntime.recoverySessions.writeSession(session);
+    });
+  execution.recoveryPersistChain = nextWrite;
+  return nextWrite;
+}
+
 async function updateRecoverySessionProgress(
   execution: ManagedExecution,
   completedCommands: number,
@@ -1251,8 +1274,16 @@ async function updateRecoverySessionProgress(
     return;
   }
 
+  const previousSegmentIndex = execution.recoverySession.lastCompletedSegmentIndex;
   applyRecoveryProgress(execution.recoverySession, completedCommands);
-  await webRuntime.recoverySessions.writeSession(execution.recoverySession);
+
+  const segmentChanged =
+    execution.recoverySession.lastCompletedSegmentIndex !== previousSegmentIndex;
+  const elapsedMs = Date.now() - execution.lastRecoveryPersistAt;
+
+  if (segmentChanged || elapsedMs >= RECOVERY_PROGRESS_PERSIST_INTERVAL_MS) {
+    void persistRecoverySessionSerialized(execution).catch(() => undefined);
+  }
 }
 
 async function updateRecoverySessionStatus(
@@ -1265,7 +1296,7 @@ async function updateRecoverySessionStatus(
   }
 
   applyRecoveryStatus(execution.recoverySession, status, error);
-  await webRuntime.recoverySessions.writeSession(execution.recoverySession);
+  await persistRecoverySessionSerialized(execution);
 }
 
 function resolveRecoveryTerminalStatus(execution: ManagedExecution): "recoverable" | "completed" {
@@ -1325,7 +1356,7 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
     inputDelay?: number;
     buttonPressDuration?: number;
     recenterStrategy?: "off" | "time-saving";
-    drawingStrategy?: "fixed" | "mixed-1-preview";
+    drawingStrategy?: "fixed" | "mixed-1" | "mixed-1-preview";
   };
 
   if (!body.imageDataUrl) {
@@ -1369,8 +1400,9 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
       baseProfile.buttonPressDuration,
     ),
   };
-  const mixedPreview = body.drawingStrategy === "mixed-1-preview";
-  if (mixedPreview) {
+  const isMixedStrategy =
+    body.drawingStrategy === "mixed-1" || body.drawingStrategy === "mixed-1-preview";
+  if (isMixedStrategy) {
     profile.brushSize = 1;
     profile.brushShape = "square";
   }
@@ -1391,12 +1423,16 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
     },
   );
 
-  const mixedAnalysis = mixedPreview ? analyzeMixedBrush(plan.pixelMap) : null;
-  const mixedTiming = mixedAnalysis ? estimateMixedBrush(mixedAnalysis, plan.pixelMap, profile) : null;
+  const mixedPlan = isMixedStrategy ? generateMixedBrushPlan(plan.pixelMap, profile, body.recenterStrategy) : null;
+  const serializedCommands = mixedPlan ? serializeCommands(mixedPlan.commands) : plan.commands;
+  const finalResumePlan = mixedPlan ? mixedPlan.resumePlan : plan.resumePlan;
+  const finalEstimatedRuntimeMs = mixedPlan ? mixedPlan.timing.totalMs : plan.estimatedRuntimeMs;
+  const finalPathStats = mixedPlan ? calculatePathStats(mixedPlan.commands, mixedPlan.recenterStats) : plan.pathStats;
+
   json(response, 200, {
     profile: {
       profileName: profile.profileName,
-      drawingStrategy: mixedPreview ? "mixed-1-preview" : "fixed",
+      drawingStrategy: isMixedStrategy ? "mixed-1" : "fixed",
       canvasWidth: profile.canvasWidth,
       canvasHeight: profile.canvasHeight,
       brushSize: profile.brushSize,
@@ -1421,16 +1457,16 @@ async function handleGenerate(request: IncomingMessage, response: ServerResponse
     stats: {
       usedColorIndexes: plan.usedColorIndexes,
       totalPixels: plan.totalPixels,
-      commandCount: mixedPreview ? 0 : plan.commands.length,
-      estimatedRuntimeMs: mixedTiming ? mixedTiming.totalMs : plan.estimatedRuntimeMs,
-      estimatedRuntimeLabel: mixedTiming ? `理论 ${formatDuration(mixedTiming.totalMs)}` : formatDuration(plan.estimatedRuntimeMs),
+      commandCount: serializedCommands.length,
+      estimatedRuntimeMs: finalEstimatedRuntimeMs,
+      estimatedRuntimeLabel: formatDuration(finalEstimatedRuntimeMs),
       imageBounds: plan.imageBounds,
-      pathStats: plan.pathStats,
-      mixedBrush: mixedAnalysis ? { ...mixedAnalysis, timing: mixedTiming } : null,
+      pathStats: finalPathStats,
+      mixedBrush: mixedPlan ? { ...mixedPlan.analysis, timing: mixedPlan.timing } : null,
     },
     previewDataUrl: `data:image/png;base64,${plan.previewPng.toString("base64")}`,
-    commands: mixedPreview ? [] : plan.commands,
-    resumePlan: mixedPreview ? null : plan.resumePlan,
+    commands: serializedCommands,
+    resumePlan: finalResumePlan,
   });
 }
 
@@ -1689,6 +1725,8 @@ async function startManagedExecution(body: {
     sender,
     progressMap: body.progressMap ?? null,
     recoverySession: body.recoverySession ?? null,
+    lastRecoveryPersistAt: Date.now(),
+    recoveryPersistChain: Promise.resolve(),
     completionPromise: null,
   };
 

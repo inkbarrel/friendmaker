@@ -12,7 +12,10 @@ import { pixelizeImage } from "../src/image/pixelize.js";
 import { renderPreviewToBuffer } from "../src/image/renderPreview.js";
 import { resizeImage } from "../src/image/resizeImage.js";
 import { generateScanlineCommands } from "../src/path/scanline.js";
-import { estimatePaletteConfigDurationMs } from "../src/protocol/paletteTiming.js";
+import {
+  computeCustomPaletteEditorSteps,
+  estimatePaletteConfigDurationMs,
+} from "../src/protocol/paletteTiming.js";
 import { serializeCommands } from "../src/protocol/serializer.js";
 import {
   SERIAL_OPEN_BOOT_TIMEOUT_MS,
@@ -483,21 +486,46 @@ test("serial sender probes fresh ESP32 serial sessions before first sequenced co
 test("palette-config commands get enough timeout for calibrated custom colors", () => {
   const timing = { buttonPressMs: 100, inputDelayMs: 100, homeMs: 1800 };
 
-  assert.equal(estimatePaletteConfigDurationMs(1, 0x4e, 0x32, 0x39, timing), 34_660);
-  assert.equal(estimatePaletteConfigDurationMs(2, 0x00, 0xff, 0x00, timing), 46_560);
-  assert.equal(estimatePaletteConfigDurationMs(0, 0x20, 0x20, 0x20, timing), 35_680);
-  assert.equal(estimatePaletteConfigDurationMs(0, 0x00, 0x00, 0x00, timing), 38_480);
+  assert.equal(estimatePaletteConfigDurationMs(1, 0x4e, 0x32, 0x39, timing), 42_920);
+  assert.equal(estimatePaletteConfigDurationMs(2, 0x00, 0xff, 0x00, timing), 49_060);
+  assert.equal(estimatePaletteConfigDurationMs(0, 0x20, 0x20, 0x20, timing), 37_480);
+  assert.equal(estimatePaletteConfigDurationMs(0, 0x00, 0x00, 0x00, timing), 37_880);
   assert.equal(getAckTimeoutForCommand("PC 1 #4E3239", 20_000, timing), 90_000);
   assert.equal(getAckTimeoutForCommand("PC 2 #00FF00", 20_000, timing), 90_000);
   assert.equal(getAckTimeoutForCommand("PC 0 #202020", 20_000, timing), 90_000);
   assert.equal(getAckTimeoutForCommand("PC 0 #000000", 20_000, timing), 90_000);
 });
 
+test("linear-RGB HSV custom picker mapping matches Switch linear quad saturation and contrast", () => {
+  // Reference color sampled from Switch custom color picker slot 2: RGB(82, 98, 112)
+  // sRGB HSV would only reach S=0.268 / 1-V=0.561 (washed-out gray), whereas
+  // Switch's linear-RGB picker places the reticle at S_lin=0.479 / 1-V_lin=0.838.
+  const slateBlue = computeCustomPaletteEditorSteps(82, 98, 112);
+  assert.equal(slateBlue.needsHue, true);
+  assert.equal(slateBlue.saturationSteps, 102);
+  assert.equal(slateBlue.valueDropSteps, 94);
+
+  // Grayscale, white, and black skip hue slider reset/stepping completely.
+  const gray = computeCustomPaletteEditorSteps(0x80, 0x80, 0x80);
+  assert.equal(gray.needsHue, false);
+  assert.equal(gray.hueSteps, 0);
+  assert.equal(gray.saturationSteps, 0);
+  assert.equal(gray.valueDropSteps, 88);
+
+  // Subsequent tuning on the same bottom slot avoids the full 18-step reset.
+  const timing = { buttonPressMs: 65, inputDelayMs: 45, homeMs: 1800 };
+  const initialBottomDuration = estimatePaletteConfigDurationMs(8, 0x93, 0x36, 0x43, timing);
+  const reusedBottomDuration = estimatePaletteConfigDurationMs(8, 0x93, 0x36, 0x43, timing, {
+    activePaletteSlot: 8,
+  });
+  assert.equal(initialBottomDuration - reusedBottomDuration, 16 * 240);
+});
+
 test("palette-config timeout covers issue 74 custom colors", () => {
   const timing = { buttonPressMs: 65, inputDelayMs: 45, homeMs: 1800 };
 
-  assert.equal(estimatePaletteConfigDurationMs(2, 0x93, 0x36, 0x43, timing), 23_845);
-  assert.equal(estimatePaletteConfigDurationMs(3, 0x5b, 0x2a, 0x33, timing), 26_065);
+  assert.equal(estimatePaletteConfigDurationMs(2, 0x93, 0x36, 0x43, timing), 30_665);
+  assert.equal(estimatePaletteConfigDurationMs(3, 0x5b, 0x2a, 0x33, timing), 32_445);
   assert.equal(getAckTimeoutForCommand("PC 2 #933643", 20_000, timing), 90_000);
   assert.equal(getAckTimeoutForCommand("PC 3 #5b2a33", 20_000, timing), 90_000);
 });

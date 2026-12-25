@@ -352,6 +352,11 @@ export class SimulatedDevice {
       return this.cacheAndReturn(frame, this.makeAck(frame), lines);
     }
 
+    if (trimmed === "BC RESET" || trimmed.startsWith("BC ") || trimmed.startsWith("PC ")) {
+      await delay(options.ackDelayMs);
+      return this.cacheAndReturn(frame, this.makeAck(frame), lines);
+    }
+
     if (trimmed.startsWith("C ")) {
       const colorIndex = parseOneInt(trimmed);
 

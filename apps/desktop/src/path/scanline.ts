@@ -51,6 +51,7 @@ export interface GeneratedScanlinePlan {
 }
 
 const PALETTE_SLOT_COUNT = 9;
+const CUSTOM_PALETTE_WORK_SLOT = PALETTE_SLOT_COUNT - 1;
 const EXACT_COMPONENT_ORDER_LIMIT = 6;
 const EXACT_COMPONENT_PIXEL_LIMIT = 300;
 const RECENTER_STICK_HOLD_MS = 2_000;
@@ -337,6 +338,355 @@ function getNearestNeighborPixelsByComponents(
   return ordered;
 }
 
+interface AxisRun {
+  pixels: Pixel[];
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  actionCost: number;
+}
+
+function buildAxisRuns(
+  pixels: Pixel[],
+  grid: BrushGrid,
+  lineStride: number,
+  axis: "horizontal" | "vertical",
+): AxisRun[] {
+  if (pixels.length === 0) {
+    return [];
+  }
+
+  const buckets = new Map<number, Pixel[]>();
+  for (const pixel of pixels) {
+    const key = axis === "horizontal" ? pixel.y : pixel.x;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = [];
+      buckets.set(key, bucket);
+    }
+    bucket.push(pixel);
+  }
+
+  const sortedKeys = Array.from(buckets.keys()).sort((a, b) => a - b);
+  const runs: AxisRun[] = [];
+
+  for (const key of sortedKeys) {
+    const bucket = buckets.get(key)!;
+    bucket.sort((a, b) => (axis === "horizontal" ? a.x - b.x : a.y - b.y));
+
+    let startIndex = 0;
+    for (let i = 1; i <= bucket.length; i += 1) {
+      const prev = bucket[i - 1]!;
+      const curr = bucket[i];
+      const isContiguous =
+        curr !== undefined &&
+        (axis === "horizontal" ? curr.x === prev.x + 1 : curr.y === prev.y + 1);
+
+      if (!isContiguous) {
+        const slice = bucket.slice(startIndex, i);
+        const first = slice[0]!;
+        const last = slice[slice.length - 1]!;
+        const p0 = toCanvasPosition(first, grid);
+        const p1 = toCanvasPosition(last, grid);
+        const actionCost =
+          slice.length === 1
+            ? 1
+            : getLineCommandMetrics(p1.x - p0.x, p1.y - p0.y, lineStride).actionCount;
+        runs.push({
+          pixels: slice,
+          x0: p0.x,
+          y0: p0.y,
+          x1: p1.x,
+          y1: p1.y,
+          actionCost,
+        });
+        startIndex = i;
+      }
+    }
+  }
+
+  return runs;
+}
+
+export interface CanvasRunEndpoint {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export function orderCanvasRuns<T extends CanvasRunEndpoint>(
+  runs: T[],
+  current: { x: number; y: number },
+  minStepDist = 1,
+): { ordered: Array<{ run: T; reversed: boolean }>; travelSteps: number } {
+  const count = runs.length;
+  if (count === 0) {
+    return { ordered: [], travelSteps: 0 };
+  }
+
+  const x0 = new Int32Array(count);
+  const y0 = new Int32Array(count);
+  const x1 = new Int32Array(count);
+  const y1 = new Int32Array(count);
+
+  for (let i = 0; i < count; i += 1) {
+    const run = runs[i]!;
+    x0[i] = run.x0;
+    y0[i] = run.y0;
+    x1[i] = run.x1;
+    y1[i] = run.y1;
+  }
+
+  const active = new Int32Array(count);
+  for (let i = 0; i < count; i += 1) {
+    active[i] = i;
+  }
+  let activeLen = count;
+  const order = new Int32Array(count);
+  let curX = current.x;
+  let curY = current.y;
+
+  for (let step = 0; step < count; step += 1) {
+    let bestPos = 0;
+    let bestDist = 0x7fffffff;
+    let bestReversed = false;
+
+    for (let pos = 0; pos < activeLen; pos += 1) {
+      const idx = active[pos]!;
+      const d0 = Math.abs(x0[idx]! - curX) + Math.abs(y0[idx]! - curY);
+      if (d0 < bestDist) {
+        bestDist = d0;
+        bestPos = pos;
+        bestReversed = false;
+        if (d0 <= minStepDist) {
+          break;
+        }
+      }
+      const d1 = Math.abs(x1[idx]! - curX) + Math.abs(y1[idx]! - curY);
+      if (d1 < bestDist) {
+        bestDist = d1;
+        bestPos = pos;
+        bestReversed = true;
+        if (d1 <= minStepDist) {
+          break;
+        }
+      }
+    }
+
+    const chosen = active[bestPos]!;
+    activeLen -= 1;
+    active[bestPos] = active[activeLen]!;
+    order[step] = chosen;
+    if (bestReversed) {
+      curX = x0[chosen]!;
+      curY = y0[chosen]!;
+    } else {
+      curX = x1[chosen]!;
+      curY = y1[chosen]!;
+    }
+  }
+
+  const orient = new Uint8Array(count);
+  const runOrientationDp = (): number => {
+    const first = order[0]!;
+    let cost0 = Math.abs(x0[first]! - current.x) + Math.abs(y0[first]! - current.y);
+    let cost1 = Math.abs(x1[first]! - current.x) + Math.abs(y1[first]! - current.y);
+    const parent0 = new Uint8Array(count);
+    const parent1 = new Uint8Array(count);
+
+    for (let i = 1; i < count; i += 1) {
+      const prev = order[i - 1]!;
+      const curr = order[i]!;
+      const px0 = x0[prev]!;
+      const py0 = y0[prev]!;
+      const px1 = x1[prev]!;
+      const py1 = y1[prev]!;
+      const cx0 = x0[curr]!;
+      const cy0 = y0[curr]!;
+      const cx1 = x1[curr]!;
+      const cy1 = y1[curr]!;
+
+      const from0To0 = cost0 + Math.abs(cx0 - px1) + Math.abs(cy0 - py1);
+      const from1To0 = cost1 + Math.abs(cx0 - px0) + Math.abs(cy0 - py0);
+      let nextCost0: number;
+      if (from0To0 <= from1To0) {
+        nextCost0 = from0To0;
+        parent0[i] = 0;
+      } else {
+        nextCost0 = from1To0;
+        parent0[i] = 1;
+      }
+
+      const from0To1 = cost0 + Math.abs(cx1 - px1) + Math.abs(cy1 - py1);
+      const from1To1 = cost1 + Math.abs(cx1 - px0) + Math.abs(cy1 - py0);
+      let nextCost1: number;
+      if (from0To1 <= from1To1) {
+        nextCost1 = from0To1;
+        parent1[i] = 0;
+      } else {
+        nextCost1 = from1To1;
+        parent1[i] = 1;
+      }
+
+      cost0 = nextCost0;
+      cost1 = nextCost1;
+    }
+
+    let state: number = cost0 <= cost1 ? 0 : 1;
+    orient[count - 1] = state;
+    for (let i = count - 1; i > 0; i -= 1) {
+      state = state === 0 ? parent0[i]! : parent1[i]!;
+      orient[i - 1] = state;
+    }
+    return Math.min(cost0, cost1);
+  };
+
+  let bestTravel = runOrientationDp();
+
+  if (count >= 3) {
+    const windowSize = count <= 400 ? count : 120;
+    const maxPasses = 4;
+    for (let pass = 0; pass < maxPasses; pass += 1) {
+      let improved = false;
+      for (let i = 0; i < count - 1; i += 1) {
+        const prevX =
+          i === 0
+            ? current.x
+            : orient[i - 1] === 0
+              ? x1[order[i - 1]!]!
+              : x0[order[i - 1]!]!;
+        const prevY =
+          i === 0
+            ? current.y
+            : orient[i - 1] === 0
+              ? y1[order[i - 1]!]!
+              : y0[order[i - 1]!]!;
+        const iIdx = order[i]!;
+        const iEnterX = orient[i] === 0 ? x0[iIdx]! : x1[iIdx]!;
+        const iEnterY = orient[i] === 0 ? y0[iIdx]! : y1[iIdx]!;
+        const oldEdgeA = Math.abs(iEnterX - prevX) + Math.abs(iEnterY - prevY);
+
+        const maxJ = Math.min(count - 1, i + windowSize);
+        for (let j = i + 1; j <= maxJ; j += 1) {
+          const jIdx = order[j]!;
+          const jExitX = orient[j] === 0 ? x1[jIdx]! : x0[jIdx]!;
+          const jExitY = orient[j] === 0 ? y1[jIdx]! : y0[jIdx]!;
+
+          const hasNext = j + 1 < count;
+          const nextIdx = hasNext ? order[j + 1]! : -1;
+          const nextEnterX = hasNext ? (orient[j + 1] === 0 ? x0[nextIdx]! : x1[nextIdx]!) : 0;
+          const nextEnterY = hasNext ? (orient[j + 1] === 0 ? y0[nextIdx]! : y1[nextIdx]!) : 0;
+
+          const oldEdgeB = hasNext
+            ? Math.abs(nextEnterX - jExitX) + Math.abs(nextEnterY - jExitY)
+            : 0;
+
+          const newEdgeA = Math.abs(jExitX - prevX) + Math.abs(jExitY - prevY);
+          const newEdgeB = hasNext
+            ? Math.abs(nextEnterX - iEnterX) + Math.abs(nextEnterY - iEnterY)
+            : 0;
+
+          if (newEdgeA + newEdgeB < oldEdgeA + oldEdgeB) {
+            let left = i;
+            let right = j;
+            while (left < right) {
+              const tmpOrd = order[left]!;
+              order[left] = order[right]!;
+              order[right] = tmpOrd;
+              const tmpOri = orient[left]!;
+              orient[left] = orient[right]! ^ 1;
+              orient[right] = tmpOri ^ 1;
+              left += 1;
+              right -= 1;
+            }
+            if (left === right) {
+              orient[left] = orient[left]! ^ 1;
+            }
+            improved = true;
+            break;
+          }
+        }
+      }
+      if (!improved) {
+        break;
+      }
+      bestTravel = runOrientationDp();
+    }
+  }
+
+  const ordered: Array<{ run: T; reversed: boolean }> = [];
+  for (let i = 0; i < count; i += 1) {
+    ordered.push({ run: runs[order[i]!]!, reversed: orient[i] === 1 });
+  }
+
+  return { ordered, travelSteps: bestTravel };
+}
+
+// Each connected component can use its own orientation. Runs here are on a unit grid.
+export function regionalRuns<T extends CanvasRunEndpoint>(horizontal: T[], vertical: T[]): T[] {
+  const width = horizontal.reduce((w, r) => Math.max(w, r.x1 + 1), 0);
+  const height = horizontal.reduce((h, r) => Math.max(h, r.y0 + 1), 0);
+  const owner = new Int32Array(width * height).fill(-1);
+  const parent = horizontal.map((_, i) => i);
+  function root(i: number): number {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]!]!;
+      i = parent[i]!;
+    }
+    return i;
+  }
+  horizontal.forEach((r, i) => {
+    for (let x = r.x0; x <= r.x1; x++) owner[r.y0 * width + x] = i;
+  });
+  for (const r of vertical) {
+    const first = owner[r.y0 * width + r.x0]!;
+    for (let y = r.y0 + 1; y <= r.y1; y++) {
+      parent[root(owner[y * width + r.x0]!)] = root(first);
+    }
+  }
+  const id = (r: T) => root(owner[r.y0 * width + r.x0]!);
+  const delta = new Int32Array(horizontal.length);
+  for (const r of horizontal) delta[id(r)]!++;
+  for (const r of vertical) delta[id(r)]!--;
+  return horizontal.filter(r => delta[id(r)]! <= 0).concat(vertical.filter(r => delta[id(r)]! > 0));
+}
+
+function orderRunsOptimal(
+  runs: AxisRun[],
+  current: { x: number; y: number },
+  minStepDist: number,
+): { pixels: Pixel[]; totalActions: number } {
+  if (runs.length === 0) {
+    return { pixels: [], totalActions: 0 };
+  }
+
+  let baseActionCost = 0;
+  for (const run of runs) {
+    baseActionCost += run.actionCost;
+  }
+
+  const { ordered, travelSteps } = orderCanvasRuns(runs, current, minStepDist);
+  const orderedPixels: Pixel[] = [];
+  for (const { run, reversed } of ordered) {
+    if (!reversed) {
+      for (let k = 0; k < run.pixels.length; k += 1) {
+        orderedPixels.push(run.pixels[k]!);
+      }
+    } else {
+      for (let k = run.pixels.length - 1; k >= 0; k -= 1) {
+        orderedPixels.push(run.pixels[k]!);
+      }
+    }
+  }
+
+  return {
+    pixels: orderedPixels,
+    totalActions: baseActionCost + travelSteps,
+  };
+}
+
 function getOrderedPixelsForColor(
   pixelsByColor: Map<number, Pixel[]>,
   colorIndex: number,
@@ -352,28 +702,22 @@ function getOrderedPixelsForColor(
     return getNearestNeighborPixelsByComponents(pixels, current, grid);
   }
 
-  const components = collectConnectedComponents(pixels);
-  const legacyPixels = chooseBestSerpentineOrder(pixels, current, grid);
+  const lineStride =
+    profile.brushShape === "square" && profile.brushSize > 1 ? profile.brushSize : 1;
+  const horizontalRuns = buildAxisRuns(pixels, grid, lineStride, "horizontal");
+  const verticalRuns = buildAxisRuns(pixels, grid, lineStride, "vertical");
+  const horizontalResult = orderRunsOptimal(horizontalRuns, current, grid.brushSize);
+  const verticalResult = orderRunsOptimal(verticalRuns, current, grid.brushSize);
 
-  if (components.length <= 1) {
-    return legacyPixels;
+  let best = horizontalResult.totalActions <= verticalResult.totalActions ? horizontalResult : verticalResult;
+  if (grid.brushSize === 1) {
+    const local = regionalRuns(horizontalRuns, verticalRuns);
+    if (local.length < Math.min(horizontalRuns.length, verticalRuns.length)) {
+      const candidate = orderRunsOptimal(local, current, 1);
+      if (candidate.totalActions < best.totalActions) best = candidate;
+    }
   }
-
-  let orderedPixels: Pixel[];
-
-  if (
-    components.length <= EXACT_COMPONENT_ORDER_LIMIT &&
-    pixels.length <= EXACT_COMPONENT_PIXEL_LIMIT
-  ) {
-    orderedPixels = findOptimalComponentOrder(components, current, grid);
-  } else {
-    orderedPixels = greedyComponentOrder(components, current, grid);
-  }
-
-  const optimizedDistance = estimateTravelDistance(current, orderedPixels, grid);
-  const legacyDistance = estimateTravelDistance(current, legacyPixels, grid);
-
-  return optimizedDistance < legacyDistance ? orderedPixels : legacyPixels;
+  return best.pixels;
 }
 
 function greedyComponentOrder(
@@ -536,7 +880,7 @@ function manhattanDistance(
   return Math.abs(left.x - right.x) + Math.abs(left.y - right.y);
 }
 
-function createRecenterMacroCommands(): DrawCommand[] {
+export function createRecenterMacroCommands(): DrawCommand[] {
   return [
     stickCommand(-1, 0, RECENTER_STICK_HOLD_MS),
     waitCommand(RECENTER_RELEASE_SETTLE_WAIT_MS),
@@ -860,6 +1204,61 @@ function appendResumeSegment(
   return appendedPixels.position;
 }
 
+function orderUsedColorsByProximity(
+  usedColors: Array<{ colorIndex: number; colorHex: string }>,
+  pixelsByColor: Map<number, Pixel[]>,
+  start: { x: number; y: number },
+  grid: BrushGrid,
+): Array<{ colorIndex: number; colorHex: string }> {
+  if (usedColors.length <= 2) {
+    return usedColors;
+  }
+
+  const centroids = new Map<number, { x: number; y: number }>();
+  for (const color of usedColors) {
+    const pixels = pixelsByColor.get(color.colorIndex) ?? [];
+    if (pixels.length === 0) {
+      centroids.set(color.colorIndex, start);
+      continue;
+    }
+    let sumX = 0;
+    let sumY = 0;
+    for (const p of pixels) {
+      const pos = toCanvasPosition(p, grid);
+      sumX += pos.x;
+      sumY += pos.y;
+    }
+    centroids.set(color.colorIndex, {
+      x: sumX / pixels.length,
+      y: sumY / pixels.length,
+    });
+  }
+
+  const remaining = [...usedColors];
+  const ordered: Array<{ colorIndex: number; colorHex: string }> = [];
+  let cursor = start;
+
+  while (remaining.length > 0) {
+    let bestIdx = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < remaining.length; i += 1) {
+      const color = remaining[i]!;
+      const c = centroids.get(color.colorIndex) ?? start;
+      const dist = Math.abs(c.x - cursor.x) + Math.abs(c.y - cursor.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    const [chosen] = remaining.splice(bestIdx, 1);
+    if (!chosen) break;
+    ordered.push(chosen);
+    cursor = centroids.get(chosen.colorIndex) ?? cursor;
+  }
+
+  return ordered;
+}
+
 export function generateScanlinePlan(
   pixelMap: PixelMap,
   profile: DrawingProfile,
@@ -943,54 +1342,58 @@ export function generateScanlinePlan(
       segmentIndex += 1;
     }
   } else if (profile.colorMode === "palette") {
-    const usedColors = getUsedPaletteColors(pixelMap);
+    const usedColors = orderUsedColorsByProximity(
+      getUsedPaletteColors(pixelMap),
+      pixelsByColor,
+      current,
+      grid,
+    );
 
-    for (let batchStart = 0; batchStart < usedColors.length; batchStart += PALETTE_SLOT_COUNT) {
-      const batch = usedColors.slice(batchStart, batchStart + PALETTE_SLOT_COUNT);
-      const batchPrefixCommands = batch.map((color, slotIndex) =>
-        paletteConfigCommand(slotIndex, color.colorHex),
+    // Custom colors are tuned just-in-time on the bottom-most palette slot.
+    // `PC <slot> #RRGGBB` already applies that slot and returns to the canvas,
+    // so emitting a separate `C <slot>` would redundantly reopen and reselect it.
+    for (const color of usedColors) {
+      const configCommand = paletteConfigCommand(CUSTOM_PALETTE_WORK_SLOT, color.colorHex);
+      commands.push(configCommand);
+      commands.push(waitCommand(COLOR_SELECT_CANVAS_SETTLE_WAIT_MS));
+
+      const orderedPixels = getOrderedPixelsForColor(
+        pixelsByColor,
+        color.colorIndex,
+        current,
+        profile,
+        grid,
+        pathStrategy,
       );
-      let selectedSlot: number | null = null;
-
-      commands.push(...batchPrefixCommands);
-
-      for (const [slotIndex, color] of batch.entries()) {
-        let didSelectColor = false;
-
-        if (selectedSlot !== slotIndex) {
-          commands.push(colorCommand(slotIndex));
-          commands.push(waitCommand(COLOR_SELECT_CANVAS_SETTLE_WAIT_MS));
-          selectedSlot = slotIndex;
-          didSelectColor = true;
-        }
-
-        const orderedPixels = getOrderedPixelsForColor(pixelsByColor, color.colorIndex, current, profile, grid, pathStrategy);
-        current = appendResumeSegment(
-          commands,
-          resumeSegments,
-          orderedPixels,
-          current,
-          profile,
-          grid,
-          recenterPlanner,
-          {
-            segmentIndex,
-            colorHex: color.colorHex,
-            slotIndex,
-            resumePrefixCommands: [
-              ...brushSetupCommands,
-              ...batchPrefixCommands.slice(slotIndex),
-              colorCommand(slotIndex),
-              waitCommand(COLOR_SELECT_CANVAS_SETTLE_WAIT_MS),
-            ],
-            allowInitialRecenter: !didSelectColor,
-          },
-        );
-        segmentIndex += 1;
-      }
+      current = appendResumeSegment(
+        commands,
+        resumeSegments,
+        orderedPixels,
+        current,
+        profile,
+        grid,
+        recenterPlanner,
+        {
+          segmentIndex,
+          colorHex: color.colorHex,
+          slotIndex: CUSTOM_PALETTE_WORK_SLOT,
+          resumePrefixCommands: [
+            ...brushSetupCommands,
+            configCommand,
+            waitCommand(COLOR_SELECT_CANVAS_SETTLE_WAIT_MS),
+          ],
+          allowInitialRecenter: false,
+        },
+      );
+      segmentIndex += 1;
     }
   } else {
-    const usedColors = getUsedPaletteColors(pixelMap);
+    const usedColors = orderUsedColorsByProximity(
+      getUsedPaletteColors(pixelMap),
+      pixelsByColor,
+      current,
+      grid,
+    );
     let didResetOfficialPaletteState = false;
 
     for (let batchStart = 0; batchStart < usedColors.length; batchStart += PALETTE_SLOT_COUNT) {
@@ -1074,6 +1477,7 @@ export function estimateRuntimeMs(commands: DrawCommand[], profile: DrawingProfi
     homeMs: profile.homeDuration,
   };
   const basicPaletteState = createBasicPaletteTimingState();
+  let activePaletteSlot: number | null = null;
 
   return commands.reduce((total, command) => {
     switch (command.type) {
@@ -1083,6 +1487,7 @@ export function estimateRuntimeMs(commands: DrawCommand[], profile: DrawingProfi
           inputDelayMs: command.inputDelayMs,
           homeMs: command.homeMs,
         };
+        activePaletteSlot = null;
         return total;
       case "home":
         return total + timing.homeMs * 2 + timing.inputDelayMs;
@@ -1104,15 +1509,29 @@ export function estimateRuntimeMs(commands: DrawCommand[], profile: DrawingProfi
       case "press":
         return total + timing.buttonPressMs + timing.inputDelayMs;
       case "color":
-        return total + estimateColorSelectDurationMs(command.index, timing);
+        {
+          const duration = estimateColorSelectDurationMs(command.index, timing, {
+            activePaletteSlot,
+          });
+          activePaletteSlot = command.index;
+          return total + duration;
+        }
       case "paletteConfig":
         {
           const hex = command.colorHex.replace(/^#/u, "");
           const red = Number.parseInt(hex.slice(0, 2), 16);
           const green = Number.parseInt(hex.slice(2, 4), 16);
           const blue = Number.parseInt(hex.slice(4, 6), 16);
-
-          return total + estimatePaletteConfigDurationMs(command.slot, red, green, blue, timing);
+          const duration = estimatePaletteConfigDurationMs(
+            command.slot,
+            red,
+            green,
+            blue,
+            timing,
+            { activePaletteSlot },
+          );
+          activePaletteSlot = command.slot;
+          return total + duration;
         }
       case "basicPaletteConfig":
         {
@@ -1121,7 +1540,7 @@ export function estimateRuntimeMs(commands: DrawCommand[], profile: DrawingProfi
             command.row,
             command.col,
             timing,
-            { basicPaletteState },
+            { basicPaletteState, activePaletteSlot },
           );
           updateBasicPaletteTimingState(
             basicPaletteState,
@@ -1129,10 +1548,12 @@ export function estimateRuntimeMs(commands: DrawCommand[], profile: DrawingProfi
             command.row,
             command.col,
           );
+          activePaletteSlot = command.slot;
           return total + estimatedDuration;
         }
       case "basicPaletteReset":
         resetBasicPaletteTimingState(basicPaletteState);
+        activePaletteSlot = null;
         return total + timing.inputDelayMs;
       case "wait":
         return total + command.ms;
